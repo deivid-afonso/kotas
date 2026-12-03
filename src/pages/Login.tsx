@@ -3,7 +3,7 @@ import { AlertCircle, Eye, EyeOff, LogIn, Zap } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 
 export default function Login({ onGoRegister }: { onGoRegister: () => void }) {
-  const { login } = useAuth();
+  const { login, isSupabaseMode } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -15,7 +15,10 @@ export default function Login({ onGoRegister }: { onGoRegister: () => void }) {
     setLoading(true);
     setError(null);
     const err = await login(email, password);
-    if (err) { setError(err); setLoading(false); }
+    if (err) {
+      setError(err);
+      setLoading(false);
+    }
   };
 
   return (
@@ -25,7 +28,9 @@ export default function Login({ onGoRegister }: { onGoRegister: () => void }) {
           <div className="brand-mark">
             <Zap size={20} fill="currentColor" />
           </div>
-          <h1>assina<span className="brand-dot">.</span></h1>
+          <h1>
+            assina<span className="brand-dot">.</span>
+          </h1>
           <p>Faça login para gerenciar suas assinaturas</p>
         </div>
 
@@ -43,7 +48,10 @@ export default function Login({ onGoRegister }: { onGoRegister: () => void }) {
               type="email"
               placeholder="seu@email.com"
               value={email}
-              onChange={(e) => { setEmail(e.target.value); setError(null); }}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setError(null);
+              }}
               autoComplete="email"
               autoFocus
               required
@@ -57,7 +65,10 @@ export default function Login({ onGoRegister }: { onGoRegister: () => void }) {
                 type={showPassword ? "text" : "password"}
                 placeholder="••••••••"
                 value={password}
-                onChange={(e) => { setPassword(e.target.value); setError(null); }}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setError(null);
+                }}
                 autoComplete="current-password"
                 required
               />
@@ -73,7 +84,13 @@ export default function Login({ onGoRegister }: { onGoRegister: () => void }) {
           </label>
 
           <button type="submit" className="login-submit" disabled={loading}>
-            {loading ? <div className="spinner small" /> : <><LogIn size={16} /> Entrar</>}
+            {loading ? (
+              <div className="spinner small" />
+            ) : (
+              <>
+                <LogIn size={16} /> Entrar
+              </>
+            )}
           </button>
         </form>
 
@@ -85,9 +102,26 @@ export default function Login({ onGoRegister }: { onGoRegister: () => void }) {
           Criar uma conta
         </button>
 
+        {!isSupabaseMode && (
+          <div className="login-demo">
+            <p>Modo demonstração local (sem Supabase configurado)</p>
+            <div className="demo-accounts">
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail("admin@assina.local");
+                  setPassword("admin123");
+                }}
+              >
+                <strong>Admin demo</strong>
+                <small>admin@assina.local · admin123</small>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
-      <p className="login-footer">© 2025 Assina · Gestão de assinaturas compartilhadas</p>
+      <p className="login-footer">© 2026 Assina · Assinaturas anuais compartilhadas via PIX</p>
     </div>
   );
 }

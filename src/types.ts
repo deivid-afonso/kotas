@@ -1,11 +1,32 @@
-export type Status = "pago" | "pendente" | "vencido" | "cancelado";
-export type RequestStatus = "solicitado" | "aprovado" | "recusado" | "ativo" | "pausado" | "removido";
+export type Role = "admin" | "user";
+
+export type ChargeStatus =
+  | "pendente"
+  | "aguardando_confirmacao"
+  | "pago"
+  | "vencido"
+  | "isento"
+  | "cancelado";
+
+export type RequestStatus = "solicitado" | "aprovado" | "recusado" | "pausado" | "removido";
+
+export type PixKeyType = "cpf" | "cnpj" | "email" | "telefone" | "aleatoria";
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  role: Role;
+  created_at?: string;
+}
 
 export interface Service {
   id: number;
   name: string;
   plan: string;
   annualValue: number;
+  safetyMarginPct: number;
   chargeValue: number;
   contractedAt: string;
   renewsAt: string;
@@ -13,25 +34,68 @@ export interface Service {
   participants: number;
   color: string;
   notes: string;
+  active?: boolean;
 }
 
-export interface Participant {
-  id: number;
+export interface ServiceInput {
   name: string;
-  email: string;
-  phone: string;
-  services: number[];
-  status: "Ativo" | "Pendente";
-  total: number;
+  plan: string;
+  annualValue: number;
+  safetyMarginPct: number;
+  chargeValue: number;
+  contractedAt: string;
+  renewsAt: string;
+  seats: number;
+  color: string;
+  notes: string;
+}
+
+export interface ServiceRequest {
+  id: number;
+  user_id: string;
+  service_id: number;
+  service_name: string;
+  status: RequestStatus;
+  is_exempt: boolean;
+  months_charged: number;
+  custom_charge_cents: number | null;
+  created_at: string;
+  decided_at?: string | null;
+  user_name?: string;
+  user_email?: string;
+}
+
+export interface AnnualChargeItem {
+  id?: number;
+  service_id: number;
+  service_name: string;
+  base_cents: number;
+  adjustment_cents: number;
+  adjustment_reason: string;
+  months_charged: number;
 }
 
 export interface AnnualCharge {
   id: number;
-  participant: string;
-  participantId: number;
-  dueDate: string;
-  reference: string;
-  services: { name: string; value: number; adjustment: number }[];
-  status: Status;
-  proof: boolean;
+  user_id: string;
+  participant_name: string;
+  reference_year: number;
+  due_date: string;
+  total_cents: number;
+  status: ChargeStatus;
+  pix_txid: string;
+  receipt_url: string | null;
+  receipt_note: string;
+  paid_at: string | null;
+  created_at: string;
+  items: AnnualChargeItem[];
+}
+
+export interface AppSettings {
+  pix_key: string;
+  pix_key_type: PixKeyType;
+  pix_receiver_name: string;
+  pix_receiver_city: string;
+  default_safety_margin_pct: number;
+  reference_year: number;
 }

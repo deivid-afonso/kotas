@@ -1,45 +1,185 @@
-import { api, setToken } from "./client";
+import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import type { UserProfile } from "../types";
+import { ApiError } from "./client";
+import { loadDemoState, saveDemoState } from "./demoStore";
 
-export interface AuthUser {
-  id: number;
-  name: string;
-  email: string;
-  role: "admin" | "user";
+export type AuthUser = UserProfile;
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function fetchSupabaseProfile(userId: string): Promise<AuthUser | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, name, email, phone, role, created_at")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return {
+    id: data.id,
+    name: data.name,
+    email: data.email,
+    phone: data.phone ?? "",
+    role: data.role === "admin" ? "admin" : "user",
+    created_at: data.created_at,
+  };
 }
 
-interface AuthResponse {
-  token: string;
-  user: AuthUser;
+function translateAuthError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes("invalid login credentials")) return "E-mail ou senha incorretos.";
+  if (lower.includes("email not confirmed")) {
+    return "Confirme seu e-mail antes de entrar (ou desative a confirmação de e-mail no Supabase Auth).";
+  }
+  if (lower.includes("user already registered")) return "Este e-mail já está cadastrado.";
+  if (lower.includes("password should be at least")) return "Senha deve ter pelo menos 6 caracteres.";
+  return message;
 }
 
 export async function login(email: string, password: string): Promise<AuthUser> {
-  const { token, user } = await api<AuthResponse>("/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ email, password }),
-  });
-  setToken(token);
-  return user;
+  const trimmed = email.trim().toLowerCase();
+  if (!trimmed) throw new ApiError(400, "Informe seu e-mail.");
+  if (!EMAIL_RE.test(trimmed)) throw new ApiError(400, "Formato de e-mail inválido.");
+  if (!password) throw new ApiError(400, "Informe sua senha.");
+
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.auth.signInWithPassword({ email: trimmed, password });
+    if (error || !data.user) {
+      throw new ApiError(401, translateAuthError(error?.message ?? "E-mail ou senha incorretos."));
+    }
+    const profile = await fetchSupabaseProfile(data.user.id);
+    if (profile) return profile;
+    return {
+      id: data.user.id,
+      name: String(data.user.user_metadata?.name ?? trimmed.split("@")[0]),
+      email: data.user.email ?? trimmed,
+      role: "user",
+    };
+  }
+
+  const state = loadDemoState();
+  const found = state.users.find((u) => u.email.toLowerCase() === trimmed);
+  if (!found || found.password !== password) {
+    throw new ApiError(401, "E-mail ou senha incorretos.");
+  }
+  state.currentUserId = found.id;
+  saveDemoState(state);
+  return {
+    id: found.id,
+    name: found.name,
+    email: found.email,
+    phone: found.phone,
+    role: found.role,
+    created_at: found.created_at,
+  };
 }
 
-export async function register(name: string, email: string, password: string): Promise<AuthUser> {
-  const { token, user } = await api<AuthResponse>("/auth/register", {
-    method: "POST",
-    body: JSON.stringify({ name, email, password }),
-  });
-  setToken(token);
-  return user;
+export async function register(
+  name: string,
+  email: string,
+  password: string,
+  phone = "",
+): Promise<AuthUser> {
+  const trimmedName = name.trim();
+  const trimmedEmail = email.trim().toLowerCase();
+  if (!trimmedName) throw new ApiError(400, "Informe seu nome completo.");
+  if (trimmedName.length < 3) throw new ApiError(400, "Nome deve ter pelo menos 3 caracteres.");
+  if (!trimmedEmail) throw new ApiError(400, "Informe seu e-mail.");
+  if (!EMAIL_RE.test(trimmedEmail)) throw new ApiError(400, "Formato de e-mail inválido.");
+  if (!password) throw new ApiError(400, "Crie uma senha.");
+  if (password.length < 6) throw new ApiError(400, "Senha deve ter pelo menos 6 caracteres.");
+
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.auth.signUp({
+      email: trimmedEmail,
+      password,
+      options: { data: { name: trimmedName, phone: phone.trim() } },
+    });
+    if (error) {
+      throw new ApiError(400, translateAuthError(error.message));
+    }
+    if (!data.user) {
+      throw new ApiError(400, "Não foi possível criar a conta.");
+    }
+    if (!data.session) {
+      throw new ApiError(
+        202,
+        "Conta criada! Verifique seu e-mail para confirmar o cadastro e depois faça login.",
+      );
+    }
+    const profile = await fetchSupabaseProfile(data.user.id);
+    if (profile) return profile;
+    return {
+      id: data.user.id,
+      name: trimmedName,
+      email: trimmedEmail,
+      phone: phone.trim(),
+      role: "user",
+    };
+  }
+
+  const state = loadDemoState();
+  if (state.users.some((u) => u.email.toLowerCase() === trimmedEmail)) {
+    throw new ApiError(409, "Este e-mail já está cadastrado.");
+  }
+  const newUser = {
+    id: `demo-user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: trimmedName,
+    email: trimmedEmail,
+    phone: phone.trim(),
+    role: "user" as const,
+    password,
+    created_at: new Date().toISOString(),
+  };
+  state.users.push(newUser);
+  state.currentUserId = newUser.id;
+  saveDemoState(state);
+  return {
+    id: newUser.id,
+    name: newUser.name,
+    email: newUser.email,
+    phone: newUser.phone,
+    role: newUser.role,
+    created_at: newUser.created_at,
+  };
 }
 
 export async function me(): Promise<AuthUser | null> {
-  try {
-    const { user } = await api<{ user: AuthUser }>("/auth/me");
-    return user;
-  } catch {
-    setToken(null);
-    return null;
+  if (isSupabaseConfigured && supabase) {
+    const { data } = await supabase.auth.getSession();
+    const user = data.session?.user;
+    if (!user) return null;
+    const profile = await fetchSupabaseProfile(user.id);
+    if (profile) return profile;
+    return {
+      id: user.id,
+      name: String(user.user_metadata?.name ?? user.email?.split("@")[0] ?? "Usuário"),
+      email: user.email ?? "",
+      role: "user",
+    };
   }
+
+  const state = loadDemoState();
+  if (!state.currentUserId) return null;
+  const found = state.users.find((u) => u.id === state.currentUserId);
+  if (!found) return null;
+  return {
+    id: found.id,
+    name: found.name,
+    email: found.email,
+    phone: found.phone,
+    role: found.role,
+    created_at: found.created_at,
+  };
 }
 
-export function logout() {
-  setToken(null);
+export async function logout(): Promise<void> {
+  if (isSupabaseConfigured && supabase) {
+    await supabase.auth.signOut();
+    return;
+  }
+  const state = loadDemoState();
+  state.currentUserId = null;
+  saveDemoState(state);
 }

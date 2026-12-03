@@ -61,3 +61,102 @@
 .request-status.recusado{color:#e35b63}
 
 a{text-decoration:none;color:inherit}.sidebar nav a{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:7px;color:#aab2c3;font-size:13px}.sidebar nav a:hover,.sidebar nav a.active{background:#242d3e;color:#fff}.sidebar nav a.active{box-shadow:inset 3px 0 #818cf8}.sidebar nav a b{margin-left:auto;border-radius:10px;background:#4f46e5;color:#fff;padding:1px 6px;font-size:10px}
+
+
+/* Assina v2: Kotas cards, PIX QR Code, +20% calculator, proof upload & extra statuses */
+.filter-pills{display:flex;gap:8px;flex-wrap:wrap}
+.filter-btn.active-filter{background:#4f46e5;color:#fff;border-color:#4f46e5}
+.dark .filter-btn.active-filter{background:#4f46e5;color:#fff;border-color:#4f46e5}
+.card-actions{display:flex;gap:4px;margin-left:auto}
+.more-btn.danger:hover{color:#e35b63}
+.margin-badge{display:inline-block;background:#eef0ff;color:#4f46e5;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:700}
+.dark .margin-badge{background:#23284a;color:#a5b4fc}
+.muted-sub{display:block;font-size:10px;color:#8993a5;margin-top:2px}
+.tiny-btn{padding:6px 10px;font-size:10px}
+.generate-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.generate-controls input{border:1px solid #e1e5ec;border-radius:7px;padding:8px 10px;font-size:12px;background:#fff;color:#172033}
+.dark .generate-controls input{background:#151c29;border-color:#273247;color:#e5e7eb}
+.success-banner{display:flex;align-items:center;gap:8px;background:#e8faf2;border:1px solid #a7f3d0;color:#0f766e;border-radius:8px;padding:10px 14px;font-size:12px;font-weight:500}
+.dark .success-banner{background:#0f2e24;border-color:#1b4d3e;color:#6ee7b7}
+.status-pill.aguardando_confirmacao{background:#eef0ff;color:#4f46e5}
+.status-pill.isento{background:#f1f5f9;color:#475569}
+.status-pill.recusado,.status-pill.cancelado{background:#fff0f1;color:#d9505e}
+.dark .status-pill.isento{background:#243044;color:#cbd5e1}
+
+/* Kotas-style cards */
+.kotas-card .service-card-header{border-bottom:0;padding-bottom:12px}
+.seat-pill{font-size:10px;font-weight:700;padding:4px 9px;border-radius:12px;white-space:nowrap}
+.seat-pill.open{background:#e8faf2;color:#16805a}
+.seat-pill.full{background:#fff0f1;color:#d9505e}
+.kotas-price-band{display:flex;align-items:center;justify-content:space-between;background:#f7f8fb;border:1px solid #eceff5;border-radius:8px;padding:12px 14px;margin-bottom:4px}
+.dark .kotas-price-band{background:#111824;border-color:#273247}
+.kotas-price-band small{display:block;font-size:10px;color:#8993a5;margin-bottom:2px}
+.kotas-price-band strong{font:800 18px Manrope,sans-serif;color:#16a36b}
+.kotas-monthly-eq{text-align:right}
+.kotas-monthly-eq span{font-size:12px;font-weight:700;color:#4f46e5}
+.dark .kotas-monthly-eq span{color:#a5b4fc}
+.request-footer-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+
+/* PIX QR Box */
+.pix-qr-box{display:grid;grid-template-columns:210px 1fr;gap:18px;align-items:start;background:#f7f8fb;border:1px solid #e9ecf2;border-radius:10px;padding:16px}
+.pix-qr-box.compact{grid-template-columns:1fr;justify-items:center}
+.dark .pix-qr-box{background:#111824;border-color:#273247}
+.pix-qr-img-wrap{background:#fff;border-radius:10px;padding:10px;display:grid;place-items:center;border:1px solid #e9ecf2}
+.pix-qr-placeholder{width:160px;height:160px;display:grid;place-items:center;color:#9aa3b3}
+.pix-qr-info{width:100%;display:flex;flex-direction:column;gap:8px}
+.pix-amount-badge small{display:block;font-size:10px;color:#8993a5}
+.pix-amount-badge strong{font:800 22px Manrope,sans-serif;color:#16a36b}
+.pix-receiver{margin:0;font-size:11px;color:#647188;word-break:break-all}
+.dark .pix-receiver{color:#9ca8bc}
+.pix-code-label{display:block;font-size:11px;font-weight:600;color:#647188}
+.pix-code-label textarea{display:block;width:100%;margin-top:5px;border:1px solid #e1e5ec;border-radius:6px;padding:8px;font-size:11px;font-family:monospace;background:#fff;color:#172033;resize:none}
+.dark .pix-code-label textarea{background:#151c29;border-color:#334057;color:#e5e7eb}
+
+/* Proof upload & Charge breakdown */
+.charge-items-list{border:1px solid #eef0f4;border-radius:8px;overflow:hidden}
+.dark .charge-items-list{border-color:#273247}
+.charge-item-row{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid #f0f1f5;font-size:12px}
+.charge-item-row:last-child{border-bottom:0}
+.dark .charge-item-row{border-color:#273247}
+.proof-box{margin-top:16px;padding-top:16px;border-top:1px solid #eef0f4}
+.dark .proof-box{border-color:#273247}
+.proof-box h3{margin:0 0 10px;font:700 13px Manrope,sans-serif}
+.proof-form{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.proof-form input[type="text"],.proof-form input:not([type]){flex:1;min-width:200px;border:1px solid #e1e5ec;border-radius:7px;padding:9px 11px;font-size:12px;background:#fff;color:#172033}
+.dark .proof-form input{background:#111824;border-color:#334057;color:#e5e7eb}
+
+/* Service calculator preview & color swatches */
+.calc-preview{background:#f7f8fb;border:1px solid #e5e9f2;border-radius:8px;padding:12px 14px}
+.dark .calc-preview{background:#111824;border-color:#273247}
+.calc-preview-head{display:flex;align-items:center;gap:6px;font-size:12px;color:#4f46e5;margin-bottom:10px}
+.dark .calc-preview-head{color:#a5b4fc}
+.calc-preview-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px}
+.calc-preview-grid small{display:block;font-size:10px;color:#8993a5}
+.calc-preview-grid b{font:700 14px Manrope,sans-serif}
+.inline-check{display:flex !important;align-items:center;gap:8px;font-size:11px !important;cursor:pointer}
+.inline-check input{width:auto !important;margin:0 !important}
+.form-grid select{display:block;width:100%;border:1px solid #e1e5ec;border-radius:6px;padding:10px;margin-top:6px;outline:0;font-size:12px;background:#fff;color:#172033}
+.dark .form-grid select{background:#111824;color:#e5e7eb;border-color:#334057}
+.color-swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatch{width:26px;height:26px;border-radius:7px;border:2px solid transparent;transition:transform .12s}
+.swatch.selected{border-color:#172033;transform:scale(1.12)}
+.dark .swatch.selected{border-color:#fff}
+.inline-rule-controls{display:flex;flex-direction:column;gap:5px}
+.inline-rule-controls select{border:1px solid #e1e5ec;border-radius:5px;padding:4px 6px;font-size:11px;background:#fff;color:#172033}
+.dark .inline-rule-controls select{background:#111824;border-color:#334057;color:#e5e7eb}
+.tiny-check{display:flex;align-items:center;gap:5px;font-size:10px;color:#647188;cursor:pointer}
+@media(max-width:720px){.pix-qr-box{grid-template-columns:1fr;justify-items:center}.calc-preview-grid{grid-template-columns:1fr}}
+
+/* Visual QA polish: dark-mode contrast, centered auth, native dark controls, select alignment */
+.login-page{flex:1;width:100%}
+.dark{color-scheme:dark}
+.dark .page-heading h1{color:#f5f7fb}
+.dark .service-finance strong.positive{color:#34d399}
+.dark .service-meta b,.dark .occ-title>b{color:#cbd5e1}
+.dark .progress{background:#253044}
+.dark .within,.dark .seat-pill.open,.dark .status-pill.pago,.dark .status-pill.aprovado,.dark .tag-status.ativo,.dark .approve{background:#103227;color:#34d399}
+.dark .over,.dark .status-pill.pendente,.dark .status-pill.solicitado,.dark .tag-status.pendente,.dark .info-chip,.dark .warning-note{background:#3b2a10;color:#fbbf24}
+.dark .seat-pill.full,.dark .status-pill.vencido,.dark .status-pill.recusado,.dark .status-pill.cancelado,.dark .reject{background:#3b1520;color:#fca5a5}
+.dark .status-pill.aguardando_confirmacao{background:#23284a;color:#a5b4fc}
+.form-grid input,.form-grid select{height:39px}
+.form-grid select{padding:0 10px;line-height:37px;white-space:nowrap}

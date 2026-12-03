@@ -6,6 +6,7 @@ export default function Register({ onGoLogin }: { onGoLogin: () => void }) {
   const { register } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -22,8 +23,11 @@ export default function Register({ onGoLogin }: { onGoLogin: () => void }) {
     }
 
     setLoading(true);
-    const err = await register(name, email, password);
-    if (err) { setError(err); setLoading(false); }
+    const err = await register(name, email, password, phone);
+    if (err) {
+      setError(err);
+      setLoading(false);
+    }
   };
 
   return (
@@ -33,7 +37,9 @@ export default function Register({ onGoLogin }: { onGoLogin: () => void }) {
           <div className="brand-mark">
             <Zap size={20} fill="currentColor" />
           </div>
-          <h1>assina<span className="brand-dot">.</span></h1>
+          <h1>
+            assina<span className="brand-dot">.</span>
+          </h1>
           <p>Crie sua conta para participar das assinaturas</p>
         </div>
 
@@ -51,7 +57,10 @@ export default function Register({ onGoLogin }: { onGoLogin: () => void }) {
               type="text"
               placeholder="Seu nome"
               value={name}
-              onChange={(e) => { setName(e.target.value); setError(null); }}
+              onChange={(e) => {
+                setName(e.target.value);
+                setError(null);
+              }}
               autoComplete="name"
               autoFocus
               required
@@ -64,9 +73,23 @@ export default function Register({ onGoLogin }: { onGoLogin: () => void }) {
               type="email"
               placeholder="seu@email.com"
               value={email}
-              onChange={(e) => { setEmail(e.target.value); setError(null); }}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setError(null);
+              }}
               autoComplete="email"
               required
+            />
+          </label>
+
+          <label className="login-field">
+            <span>WhatsApp (opcional)</span>
+            <input
+              type="tel"
+              placeholder="(11) 99999-9999"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              autoComplete="tel"
             />
           </label>
 
@@ -77,7 +100,10 @@ export default function Register({ onGoLogin }: { onGoLogin: () => void }) {
                 type={showPassword ? "text" : "password"}
                 placeholder="Mínimo 6 caracteres"
                 value={password}
-                onChange={(e) => { setPassword(e.target.value); setError(null); }}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setError(null);
+                }}
                 autoComplete="new-password"
                 required
               />
@@ -98,14 +124,23 @@ export default function Register({ onGoLogin }: { onGoLogin: () => void }) {
               type={showPassword ? "text" : "password"}
               placeholder="Repita a senha"
               value={confirmPassword}
-              onChange={(e) => { setConfirmPassword(e.target.value); setError(null); }}
+              onChange={(e) => {
+                setConfirmPassword(e.target.value);
+                setError(null);
+              }}
               autoComplete="new-password"
               required
             />
           </label>
 
           <button type="submit" className="login-submit" disabled={loading}>
-            {loading ? <div className="spinner small" /> : <><UserPlus size={16} /> Criar conta</>}
+            {loading ? (
+              <div className="spinner small" />
+            ) : (
+              <>
+                <UserPlus size={16} /> Criar conta
+              </>
+            )}
           </button>
         </form>
 
@@ -118,7 +153,7 @@ export default function Register({ onGoLogin }: { onGoLogin: () => void }) {
         </button>
       </div>
 
-      <p className="login-footer">© 2025 Assina · Gestão de assinaturas compartilhadas</p>
+      <p className="login-footer">© 2026 Assina · Assinaturas anuais compartilhadas via PIX</p>
     </div>
   );
 }
