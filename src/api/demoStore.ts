@@ -17,7 +17,7 @@ export interface DemoState {
   nextChargeId: number;
 }
 
-const STORAGE_KEY = "assina_demo_state_v3";
+const STORAGE_KEY = "assina_demo_state_v4";
 
 function createInitialState(): DemoState {
   return {

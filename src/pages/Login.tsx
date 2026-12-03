@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { AlertCircle, Eye, EyeOff, LogIn, Zap } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
+import { EmailInput } from "../components/EmailInput";
 
 export default function Login({ onGoRegister }: { onGoRegister: () => void }) {
   const { login, isSupabaseMode } = useAuth();
@@ -44,17 +45,13 @@ export default function Login({ onGoRegister }: { onGoRegister: () => void }) {
 
           <label className="login-field">
             <span>E-mail</span>
-            <input
-              type="email"
-              placeholder="seu@email.com"
+            <EmailInput
               value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
+              onChange={(next) => {
+                setEmail(next);
                 setError(null);
               }}
-              autoComplete="email"
               autoFocus
-              required
             />
           </label>
 

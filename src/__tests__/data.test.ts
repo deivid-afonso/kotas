@@ -2,22 +2,37 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SERVICES } from "../data";
 import { calcAnnualShare } from "../utils";
 
-describe("default services integrity (+20% safety margin)", () => {
-  it("contains all 9 services from the spreadsheet", () => {
-    expect(DEFAULT_SERVICES).toHaveLength(9);
+describe("default services catalog integrity", () => {
+  it("contains all 23 major streaming and shared services including Duolingo", () => {
+    expect(DEFAULT_SERVICES).toHaveLength(23);
     const names = DEFAULT_SERVICES.map((s) => s.name);
-    expect(names).toContain("Netflix");
-    expect(names).toContain("Amazon Prime");
-    expect(names).toContain("Disney+");
-    expect(names).toContain("HBO Max");
-    expect(names).toContain("Apple TV+");
-    expect(names).toContain("Spotify");
-    expect(names).toContain("YouTube Premium");
-    expect(names).toContain("Premiere");
-    expect(names).toContain("PlayStation Plus");
+    for (const required of [
+      "Netflix",
+      "Amazon Prime",
+      "Disney+",
+      "HBO Max",
+      "Apple TV+",
+      "Spotify",
+      "YouTube Premium",
+      "Premiere",
+      "PlayStation Plus",
+      "Duolingo",
+      "Paramount+",
+      "Globoplay",
+      "Crunchyroll",
+      "Telecine",
+      "MUBI",
+      "Deezer",
+      "Apple Music",
+      "Nintendo Switch Online",
+      "Xbox Game Pass",
+      "Microsoft 365",
+    ]) {
+      expect(names).toContain(required);
+    }
   });
 
-  it("applies +20% safety margin on top of real annual share", () => {
+  it("parameterizes all services consistently with +20% on base annual share", () => {
     for (const s of DEFAULT_SERVICES) {
       expect(s.annualValue).toBeGreaterThan(0);
       expect(s.seats).toBeGreaterThan(0);

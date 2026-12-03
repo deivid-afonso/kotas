@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, Check, Clock, Search, Send, Users, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { ArrowRight, CalendarDays, Check, Clock, Search, Send, Users, WalletCards, X } from "lucide-react";
 import { listServices } from "../api/services";
 import { cancelRequest, createRequest, listMyRequests, type ServiceRequest } from "../api/requests";
 import { ApiError } from "../api/client";
 import type { Service } from "../types";
-import { brl, formatDate } from "../utils";
+import { brl, brlFromCents, calcProportionalCents, formatDate, toCents } from "../utils";
 
 export default function UserServices() {
+  const navigate = useNavigate();
   const [services, setServices] = useState<Service[]>([]);
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [query, setQuery] = useState("");
@@ -64,6 +66,40 @@ export default function UserServices() {
 
   const getStatus = (serviceId: number) => requests.find((r) => r.service_id === serviceId);
 
+  const selectionSummary = useMemo(() => {
+    const svcById = new Map(services.map((s) => [s.id, s]));
+    let approvedCount = 0;
+    let pendingCount = 0;
+    let approvedCents = 0;
+    let pendingCents = 0;
+
+    for (const r of requests) {
+      const svc = svcById.get(r.service_id);
+      if (!svc) continue;
+      if (r.status === "aprovado") {
+        approvedCount++;
+        if (!r.is_exempt) {
+          approvedCents += calcProportionalCents(
+            r.custom_charge_cents ?? toCents(svc.chargeValue),
+            r.months_charged || 12,
+          );
+        }
+      } else if (r.status === "solicitado") {
+        pendingCount++;
+        pendingCents += toCents(svc.chargeValue);
+      }
+    }
+
+    return {
+      totalCount: approvedCount + pendingCount,
+      approvedCount,
+      pendingCount,
+      approvedCents,
+      pendingCents,
+      totalCents: approvedCents + pendingCents,
+    };
+  }, [services, requests]);
+
   const filtered = useMemo(() => {
     return services.filter(
       (s) =>
@@ -84,11 +120,41 @@ export default function UserServices() {
         </div>
       </div>
 
+      {selectionSummary.totalCount > 0 && (
+        <div className="selection-summary-card panel" role="region" aria-label="Resumo da seleção">
+          <div className="selection-summary-left">
+            <div className="selection-summary-icon">
+              <WalletCards size={20} />
+            </div>
+            <div>
+              <span className="selection-summary-eyebrow">
+                {selectionSummary.totalCount} serviço{selectionSummary.totalCount !== 1 ? "s" : ""} selecionado
+                {selectionSummary.totalCount !== 1 ? "s" : ""}
+                {selectionSummary.approvedCount > 0 && ` · ${selectionSummary.approvedCount} aprovado${selectionSummary.approvedCount !== 1 ? "s" : ""}`}
+                {selectionSummary.pendingCount > 0 && ` · ${selectionSummary.pendingCount} em aprovação`}
+              </span>
+              <div className="selection-summary-amount">
+                <strong>{brlFromCents(selectionSummary.totalCents)}</strong>
+                <span>anuidade prevista (≈ {brl(selectionSummary.totalCents / 100 / 12)}/mês)</span>
+              </div>
+            </div>
+          </div>
+          <div className="selection-summary-actions">
+            <button type="button" className="secondary-btn" onClick={() => navigate("/")}>
+              Ver painel
+            </button>
+            <button type="button" className="primary-btn" onClick={() => navigate("/charges")}>
+              Ir para PIX <ArrowRight size={15} />
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="toolbar">
         <div className="search">
           <Search size={17} />
           <input
-            placeholder="Buscar Netflix, Spotify, Disney..."
+            placeholder="Buscar Netflix, Spotify, Duolingo, Disney..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             aria-label="Buscar serviço"
@@ -103,7 +169,7 @@ export default function UserServices() {
       )}
       {loading && <p className="muted">Carregando serviços...</p>}
 
-      <div className="services-grid">
+      <div className={`services-grid ${selectionSummary.totalCount > 0 ? "has-floating-bar" : ""}`}>
         {filtered.map((s) => {
           const req = getStatus(s.id);
           return (
@@ -201,6 +267,23 @@ export default function UserServices() {
           );
         })}
       </div>
+
+      {selectionSummary.totalCount > 0 && (
+        <div className="floating-selection-bar" role="status">
+          <div>
+            <small>
+              {selectionSummary.totalCount} selecionado{selectionSummary.totalCount !== 1 ? "s" : ""} · Total anual PIX
+            </small>
+            <strong>
+              {brlFromCents(selectionSummary.totalCents)}{" "}
+              <span>({brl(selectionSummary.totalCents / 100 / 12)}/mês)</span>
+            </strong>
+          </div>
+          <button type="button" className="primary-btn" onClick={() => navigate("/charges")}>
+            Ver PIX <ArrowRight size={14} />
+          </button>
+        </div>
+      )}
     </>
   );
 }
