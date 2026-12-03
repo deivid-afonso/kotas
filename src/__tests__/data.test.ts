@@ -3,9 +3,10 @@ import { DEFAULT_SERVICES } from "../data";
 import { calcAnnualShare } from "../utils";
 
 describe("default services catalog integrity", () => {
-  it("contains all 23 major streaming and shared services including Duolingo", () => {
-    expect(DEFAULT_SERVICES).toHaveLength(23);
+  it("contains 24 services including Duolingo and shareable AI plans, without removed ones", () => {
+    expect(DEFAULT_SERVICES).toHaveLength(24);
     const names = DEFAULT_SERVICES.map((s) => s.name);
+
     for (const required of [
       "Netflix",
       "Amazon Prime",
@@ -20,15 +21,17 @@ describe("default services catalog integrity", () => {
       "Paramount+",
       "Globoplay",
       "Crunchyroll",
-      "Telecine",
-      "MUBI",
-      "Deezer",
-      "Apple Music",
-      "Nintendo Switch Online",
-      "Xbox Game Pass",
-      "Microsoft 365",
+      "Google AI Pro (Gemini)",
+      "ChatGPT Plus",
+      "Claude Pro",
+      "Perplexity Pro",
+      "Canva Pro (IA)",
     ]) {
       expect(names).toContain(required);
+    }
+
+    for (const removed of ["Deezer", "Apple Music", "Nintendo Switch Online", "Xbox Game Pass"]) {
+      expect(names).not.toContain(removed);
     }
   });
 

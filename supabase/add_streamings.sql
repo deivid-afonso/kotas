@@ -1,7 +1,12 @@
 -- ============================================================================
--- Adiciona os 14 novos streamings + Duolingo no Supabase sem duplicar os atuais
+-- Atualiza o catálogo no Supabase:
+-- 1) Remove Deezer, Apple Music, Nintendo Switch Online e Xbox Game Pass
+-- 2) Adiciona streamings + Duolingo + 5 planos de IA compartilháveis
 -- Cole no Supabase -> SQL Editor -> New query -> Run
 -- ============================================================================
+delete from public.services
+where name in ('Deezer', 'Apple Music', 'Nintendo Switch Online', 'Xbox Game Pass');
+
 insert into public.services (name, plan, annual_value_cents, safety_margin_pct, charge_value_cents, seats, contracted_at, renews_at, color, notes)
 values
   ('Duolingo', 'Super Família (Anual)', 26990, 20, 5398, 6, '2026-01-01', '2027-01-01', '#58cc02', 'Vidas ilimitadas, sem anúncios e revisão de erros para aprender idiomas'),
@@ -12,12 +17,13 @@ values
   ('MUBI', 'Anual (Cinema)', 29880, 20, 17928, 2, '2026-01-01', '2027-01-01', '#1e3a8a', 'Cinema autoral, festivais e curadoria selecionada'),
   ('Looke', 'Anual (Filmes e Séries)', 17990, 20, 7196, 3, '2026-01-01', '2027-01-01', '#0ea5e9', 'Catálogo independente e nacional de filmes, séries e infantil'),
   ('MGM+', 'Anual (Prime Channel)', 17880, 20, 7152, 3, '2026-01-01', '2027-01-01', '#b45309', 'Séries e filmes originais MGM+ e Lionsgate'),
-  ('Deezer', 'Família', 47880, 20, 9576, 6, '2026-01-01', '2027-01-01', '#a238ff', 'Streaming de música HiFi sem anúncios em contas individuais'),
-  ('Apple Music', 'Família', 49080, 20, 9816, 6, '2026-01-01', '2027-01-01', '#fc3c44', 'Áudio Lossless e Espacial com Dolby Atmos em contas individuais'),
   ('Apple One', 'Família (Music + TV+ + iCloud)', 77880, 20, 18691, 5, '2026-01-01', '2027-01-01', '#334155', 'Combo Apple Music, Apple TV+, Apple Arcade e 200 GB no iCloud+'),
-  ('Nintendo Switch Online', 'Família + Pacote Adicional', 43900, 20, 6585, 8, '2026-01-01', '2027-01-01', '#e60012', 'Jogo online, nuvem de saves, catálogos N64, GBA, Mega Drive e DLCs'),
-  ('Xbox Game Pass', 'Ultimate', 92280, 20, 55368, 2, '2026-01-01', '2027-01-01', '#107c10', 'Catálogo completo Xbox, PC, EA Play e Cloud Gaming'),
-  ('Microsoft 365', 'Família (Office + 1TB OneDrive)', 47900, 20, 9580, 6, '2026-01-01', '2027-01-01', '#0078d4', 'Word, Excel, PowerPoint e 1 TB individual no OneDrive por pessoa')
+  ('Microsoft 365', 'Família (Office + 1TB OneDrive)', 47900, 20, 9580, 6, '2026-01-01', '2027-01-01', '#0078d4', 'Word, Excel, PowerPoint e 1 TB individual no OneDrive por pessoa'),
+  ('Google AI Pro (Gemini)', 'Família (Gemini Pro + 2TB)', 116388, 20, 23278, 6, '2026-01-01', '2027-01-01', '#4285f4', 'Gemini Pro, NotebookLM Plus, IA no Gmail/Docs e 2 TB compartilhados no Grupo Familiar Google'),
+  ('ChatGPT Plus', 'IA Compartilhada (Anual)', 124800, 20, 37440, 4, '2026-01-01', '2027-01-01', '#10a37f', 'Modelos avançados OpenAI, geração de imagens, voz e análise de arquivos'),
+  ('Claude Pro', 'IA Compartilhada (Anual)', 126000, 20, 37800, 4, '2026-01-01', '2027-01-01', '#d97757', 'IA da Anthropic para escrita, programação, pesquisa profunda e documentos longos'),
+  ('Perplexity Pro', 'IA de Pesquisa (Anual)', 115000, 20, 34500, 4, '2026-01-01', '2027-01-01', '#20808d', 'Pesquisa com IA em tempo real, fontes citadas e acesso a múltiplos modelos'),
+  ('Canva Pro (IA)', 'Design + Estúdio Mágico IA', 28990, 20, 6958, 5, '2026-01-01', '2027-01-01', '#7d2ae8', 'Criação de artes, apresentações, vídeos e ferramentas de IA do Estúdio Mágico')
 on conflict (name) do nothing;
 
 select name, plan, round(charge_value_cents / 100.0, 2) as anuidade_pix from public.services order by id;
