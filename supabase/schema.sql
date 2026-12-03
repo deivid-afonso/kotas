@@ -152,8 +152,20 @@ create table if not exists public.annual_charge_items (
 create index if not exists idx_charge_items_charge on public.annual_charge_items(charge_id);
 
 -- ============================================================================
--- Row Level Security (RLS)
+-- Permissões (GRANT) para projetos Supabase recentes + Row Level Security (RLS)
 -- ============================================================================
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on
+  public.profiles,
+  public.app_settings,
+  public.services,
+  public.service_requests,
+  public.annual_charges,
+  public.annual_charge_items
+to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant execute on function public.is_admin() to authenticated;
+
 alter table public.profiles enable row level security;
 alter table public.app_settings enable row level security;
 alter table public.services enable row level security;

@@ -15,7 +15,11 @@ async function fetchSupabaseProfile(userId: string): Promise<AuthUser | null> {
     .eq("id", userId)
     .maybeSingle();
 
-  if (error || !data) return null;
+  if (error) {
+    console.error("[Assina] Erro ao ler public.profiles:", error.message);
+    return null;
+  }
+  if (!data) return null;
   return {
     id: data.id,
     name: data.name,
