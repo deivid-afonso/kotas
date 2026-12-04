@@ -35,17 +35,26 @@ function renderApp(route = "/") {
   );
 }
 
-describe("App - Login & Registration", () => {
-  it("shows login page when unauthenticated", async () => {
+async function openLoginFromLanding() {
+  const buttons = await screen.findAllByRole("button", { name: "Entrar" });
+  await userEvent.click(buttons[0]);
+  await screen.findByText("Faça login para gerenciar suas assinaturas");
+}
+
+describe("App - Landing, Login, Registration & Recovery", () => {
+  it("shows public landing page with how-it-works, catalog and FAQ when unauthenticated", async () => {
     renderApp();
     expect(
-      await screen.findByText("Faça login para gerenciar suas assinaturas"),
+      await screen.findByText(/Como funciona o compartilhamento de cotas/i),
     ).toBeInTheDocument();
+    expect(screen.getByText("Serviços disponíveis para dividir")).toBeInTheDocument();
+    expect(screen.getByText("Tire suas dúvidas sobre o Assina")).toBeInTheDocument();
   });
 
   it("rejects wrong password", async () => {
     renderApp();
-    await userEvent.type(await screen.findByPlaceholderText("seu@email.com"), "admin@assina.local");
+    await openLoginFromLanding();
+    await userEvent.type(screen.getByPlaceholderText("seu@email.com"), "admin@assina.local");
     await userEvent.type(screen.getByPlaceholderText("••••••••"), "wrong");
     await userEvent.click(screen.getByRole("button", { name: "Entrar" }));
     expect(await screen.findByText("E-mail ou senha incorretos.")).toBeInTheDocument();
@@ -53,7 +62,8 @@ describe("App - Login & Registration", () => {
 
   it("logs in as demo admin", async () => {
     renderApp();
-    await userEvent.type(await screen.findByPlaceholderText("seu@email.com"), "admin@assina.local");
+    await openLoginFromLanding();
+    await userEvent.type(screen.getByPlaceholderText("seu@email.com"), "admin@assina.local");
     await userEvent.type(screen.getByPlaceholderText("••••••••"), "admin123");
     await userEvent.click(screen.getByRole("button", { name: "Entrar" }));
     await waitFor(() => expect(screen.queryByText(/Bom dia, Admin/)).toBeInTheDocument(), {
@@ -63,7 +73,8 @@ describe("App - Login & Registration", () => {
 
   it("registers and logs in as a new friend", async () => {
     renderApp();
-    await userEvent.click(await screen.findByRole("button", { name: "Criar uma conta" }));
+    const createBtns = await screen.findAllByRole("button", { name: "Criar conta grátis" });
+    await userEvent.click(createBtns[0]);
     await userEvent.type(await screen.findByPlaceholderText("Seu nome"), "Lais Teste");
     await userEvent.type(screen.getByPlaceholderText("seu@email.com"), "lais@email.com");
     await userEvent.type(screen.getByPlaceholderText("Mínimo 6 caracteres"), "lais123456");
@@ -76,6 +87,7 @@ describe("App - Login & Registration", () => {
 
   it("opens forgot password flow and sends recovery confirmation", async () => {
     renderApp();
+    await openLoginFromLanding();
     await userEvent.click(await screen.findByRole("button", { name: "Esqueci minha senha" }));
     expect(await screen.findByText("Recuperação de senha")).toBeInTheDocument();
     await userEvent.type(screen.getByPlaceholderText("seu@email.com"), "admin@assina.local");

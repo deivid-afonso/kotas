@@ -6,6 +6,7 @@ import { Sidebar } from "./components/Sidebar";
 import { Topbar } from "./components/Topbar";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 
+const Landing = lazy(() => import("./pages/Landing"));
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
@@ -33,7 +34,7 @@ function Loading() {
 
 export default function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [authView, setAuthView] = useState<"login" | "register" | "forgot">("login");
+  const [authView, setAuthView] = useState<"landing" | "login" | "register" | "forgot">("landing");
   const { darkMode, toggleTheme } = useTheme();
   const { user, isAdmin, loading, passwordRecovery } = useAuth();
 
@@ -62,13 +63,25 @@ export default function App() {
       <div className={`app-shell ${darkMode ? "dark" : ""}`}>
         <ErrorBoundary>
           <Suspense fallback={<Loading />}>
+            {authView === "landing" && (
+              <Landing
+                onGoLogin={() => setAuthView("login")}
+                onGoRegister={() => setAuthView("register")}
+              />
+            )}
             {authView === "login" && (
               <Login
                 onGoRegister={() => setAuthView("register")}
                 onGoForgot={() => setAuthView("forgot")}
+                onGoHome={() => setAuthView("landing")}
               />
             )}
-            {authView === "register" && <Register onGoLogin={() => setAuthView("login")} />}
+            {authView === "register" && (
+              <Register
+                onGoLogin={() => setAuthView("login")}
+                onGoHome={() => setAuthView("landing")}
+              />
+            )}
             {authView === "forgot" && <ForgotPassword onGoLogin={() => setAuthView("login")} />}
           </Suspense>
         </ErrorBoundary>

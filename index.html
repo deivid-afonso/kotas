@@ -3,17 +3,99 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#111827" />
-    <meta name="description" content="Sistema de gestão de assinaturas anuais compartilhadas com cobranças PIX consolidadas." />
-    <meta name="author" content="Deivid Afonso" />
-    <meta property="og:title" content="Assina — Gestão de assinaturas" />
-    <meta property="og:description" content="Administre assinaturas anuais, participantes e pagamentos PIX em um painel único." />
+    <meta name="theme-color" content="#0d111a" />
+    <title>Assina — Divida Assinaturas de Streaming, Duolingo e IA via PIX</title>
+    <meta
+      name="description"
+      content="Divida assinaturas anuais de Netflix, Disney+, HBO Max, Spotify, YouTube Premium, Duolingo e ferramentas de IA entre amigos. Economize até 80% com cobrança única consolidada via PIX taxa zero."
+    />
+    <meta
+      name="keywords"
+      content="dividir assinaturas, compartilhar streaming, cotas de streaming, kotas alternativo, dividir netflix, dividir spotify, dividir duolingo, dividir chatgpt, dividir gemini, pagamento pix anual, gestao de assinaturas compartilhadas"
+    />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="Assina" />
+    <link rel="canonical" href="https://deivid-afonso.github.io/kotas/" />
+
+    <meta property="og:locale" content="pt_BR" />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Assina" />
+    <meta property="og:title" content="Assina — Divida Assinaturas de Streaming, Duolingo e IA via PIX" />
+    <meta
+      property="og:description"
+      content="Organize grupos de assinaturas anuais compartilhadas, substitua planilhas e economize até 80% pagando em um único PIX taxa zero."
+    />
     <meta property="og:url" content="https://deivid-afonso.github.io/kotas/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Assina — Divida Assinaturas de Streaming e IA via PIX" />
+    <meta
+      name="twitter:description"
+      content="Divida assinaturas anuais entre amigos e familiares com cobrança consolidada via PIX taxa zero."
+    />
+
     <link rel="manifest" href="/kotas/manifest.json" />
     <link rel="icon" type="image/svg+xml" href="/kotas/icon-192.svg" />
     <link rel="apple-touch-icon" href="/kotas/icon-192.svg" />
-    <title>Assina — Gestão de assinaturas</title>
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "Assina",
+            "url": "https://deivid-afonso.github.io/kotas/",
+            "applicationCategory": "FinanceApplication",
+            "operatingSystem": "Web",
+            "inLanguage": "pt-BR",
+            "description": "Plataforma web para organizar a divisão de assinaturas anuais de streaming, música, idiomas e inteligência artificial via PIX taxa zero.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "BRL"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Como funciona a divisão de assinaturas no Assina?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Você cria sua conta gratuita, escolhe os serviços que deseja participar, recebe a aprovação do administrador e paga apenas a sua parte proporcional da anuidade em um único PIX consolidado."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Quanto consigo economizar dividindo planos anuais?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Dependendo do serviço e do número de participantes, a economia pode chegar a até 80% em comparação a contratar cada plataforma sozinho."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Por que o pagamento é anual e somente via PIX?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "O ciclo anual traz previsibilidade e elimina cobranças mensais repetitivas, enquanto o PIX direto no padrão Banco Central garante confirmação rápida com taxa zero."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "O Assina armazena senhas das contas de streaming?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Não. O Assina não armazena senhas ou credenciais de acesso; a plataforma gerencia apenas grupos, solicitações, renovações e controle financeiro PIX."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
     <script>
       // GitHub Pages SPA: restore path after 404 redirect
       (function() {
@@ -23,7 +105,13 @@
     </script>
   </head>
   <body>
-    <noscript>Você precisa habilitar JavaScript para usar o Assina.</noscript>
+    <noscript>
+      <div style="font-family:sans-serif;max-width:760px;margin:40px auto;padding:20px;line-height:1.6">
+        <h1>Assina — Divida assinaturas de streaming, música, Duolingo e IA via PIX</h1>
+        <p>Organize grupos de assinaturas anuais compartilhadas entre amigos e familiares, economize até 80% e substitua planilhas por cobranças consolidadas via PIX taxa zero.</p>
+        <p>Ative o JavaScript no seu navegador para acessar o catálogo completo e o painel interativo.</p>
+      </div>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

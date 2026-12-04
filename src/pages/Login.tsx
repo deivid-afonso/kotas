@@ -1,14 +1,16 @@
 import { useState, type FormEvent } from "react";
-import { AlertCircle, Eye, EyeOff, LogIn, Zap } from "lucide-react";
+import { AlertCircle, ArrowLeft, Eye, EyeOff, LogIn, Zap } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { EmailInput } from "../components/EmailInput";
 
 export default function Login({
   onGoRegister,
   onGoForgot,
+  onGoHome,
 }: {
   onGoRegister: () => void;
   onGoForgot: () => void;
+  onGoHome?: () => void;
 }) {
   const { login, isSupabaseMode } = useAuth();
   const [email, setEmail] = useState("");
@@ -31,6 +33,11 @@ export default function Login({
   return (
     <div className="login-page">
       <div className="login-card">
+        {onGoHome && (
+          <button type="button" className="auth-back-link" onClick={onGoHome}>
+            <ArrowLeft size={14} /> Voltar para o início
+          </button>
+        )}
         <div className="login-header">
           <div className="brand-mark">
             <Zap size={20} fill="currentColor" />

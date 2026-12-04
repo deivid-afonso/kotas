@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://deivid-afonso.github.io/kotas/sitemap.xml
