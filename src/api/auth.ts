@@ -38,6 +38,12 @@ function translateAuthError(message: string): string {
   }
   if (lower.includes("user already registered")) return "Este e-mail já está cadastrado.";
   if (lower.includes("password should be at least")) return "Senha deve ter pelo menos 6 caracteres.";
+  if (lower.includes("rate limit") || lower.includes("for security purposes")) {
+    return "Aguarde alguns segundos antes de solicitar outro e-mail de recuperação.";
+  }
+  if (lower.includes("new password should be different")) {
+    return "A nova senha precisa ser diferente da senha atual.";
+  }
   return message;
 }
 
@@ -186,4 +192,47 @@ export async function logout(): Promise<void> {
   const state = loadDemoState();
   state.currentUserId = null;
   saveDemoState(state);
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  const trimmed = email.trim().toLowerCase();
+  if (!trimmed) throw new ApiError(400, "Informe seu e-mail.");
+  if (!EMAIL_RE.test(trimmed)) throw new ApiError(400, "Formato de e-mail inválido.");
+
+  if (isSupabaseConfigured && supabase) {
+    const basePath = import.meta.env.BASE_URL || "/";
+    const redirectTo = `${window.location.origin}${basePath}`;
+    const { error } = await supabase.auth.resetPasswordForEmail(trimmed, { redirectTo });
+    if (error) {
+      throw new ApiError(400, translateAuthError(error.message));
+    }
+    return;
+  }
+
+  // Modo demonstração local: valida se existe conta local e simula envio
+  const state = loadDemoState();
+  const found = state.users.find((u) => u.email.toLowerCase() === trimmed);
+  if (!found) {
+    throw new ApiError(404, "Nenhuma conta encontrada com este e-mail.");
+  }
+}
+
+export async function updatePassword(newPassword: string): Promise<void> {
+  if (!newPassword) throw new ApiError(400, "Informe a nova senha.");
+  if (newPassword.length < 6) throw new ApiError(400, "Senha deve ter pelo menos 6 caracteres.");
+
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      throw new ApiError(400, translateAuthError(error.message));
+    }
+    return;
+  }
+
+  const state = loadDemoState();
+  const current = state.users.find((u) => u.id === state.currentUserId);
+  if (current) {
+    current.password = newPassword;
+    saveDemoState(state);
+  }
 }

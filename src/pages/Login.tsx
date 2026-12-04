@@ -3,7 +3,13 @@ import { AlertCircle, Eye, EyeOff, LogIn, Zap } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { EmailInput } from "../components/EmailInput";
 
-export default function Login({ onGoRegister }: { onGoRegister: () => void }) {
+export default function Login({
+  onGoRegister,
+  onGoForgot,
+}: {
+  onGoRegister: () => void;
+  onGoForgot: () => void;
+}) {
   const { login, isSupabaseMode } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -55,10 +61,16 @@ export default function Login({ onGoRegister }: { onGoRegister: () => void }) {
             />
           </label>
 
-          <label className="login-field">
-            <span>Senha</span>
+          <div className="login-field">
+            <div className="login-field-head">
+              <label htmlFor="login-password">Senha</label>
+              <button type="button" className="forgot-link" onClick={onGoForgot}>
+                Esqueci minha senha
+              </button>
+            </div>
             <div className="password-wrap">
               <input
+                id="login-password"
                 type={showPassword ? "text" : "password"}
                 placeholder="••••••••"
                 value={password}
@@ -78,7 +90,7 @@ export default function Login({ onGoRegister }: { onGoRegister: () => void }) {
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
-          </label>
+          </div>
 
           <button type="submit" className="login-submit" disabled={loading}>
             {loading ? (

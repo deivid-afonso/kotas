@@ -73,4 +73,13 @@ describe("App - Login & Registration", () => {
       timeout: 3000,
     });
   });
+
+  it("opens forgot password flow and sends recovery confirmation", async () => {
+    renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: "Esqueci minha senha" }));
+    expect(await screen.findByText("Recuperação de senha")).toBeInTheDocument();
+    await userEvent.type(screen.getByPlaceholderText("seu@email.com"), "admin@assina.local");
+    await userEvent.click(screen.getByRole("button", { name: /Enviar link de recuperação/ }));
+    expect(await screen.findByText("Link enviado!")).toBeInTheDocument();
+  });
 });

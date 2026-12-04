@@ -8,6 +8,8 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const UserDashboard = lazy(() => import("./pages/UserDashboard"));
 const UserServices = lazy(() => import("./pages/UserServices"));
@@ -31,9 +33,9 @@ function Loading() {
 
 export default function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [authView, setAuthView] = useState<"login" | "register">("login");
+  const [authView, setAuthView] = useState<"login" | "register" | "forgot">("login");
   const { darkMode, toggleTheme } = useTheme();
-  const { user, isAdmin, loading } = useAuth();
+  const { user, isAdmin, loading, passwordRecovery } = useAuth();
 
   if (loading) {
     return (
@@ -43,16 +45,31 @@ export default function App() {
     );
   }
 
+  if (passwordRecovery) {
+    return (
+      <div className={`app-shell ${darkMode ? "dark" : ""}`}>
+        <ErrorBoundary>
+          <Suspense fallback={<Loading />}>
+            <ResetPassword />
+          </Suspense>
+        </ErrorBoundary>
+      </div>
+    );
+  }
+
   if (!user) {
     return (
       <div className={`app-shell ${darkMode ? "dark" : ""}`}>
         <ErrorBoundary>
           <Suspense fallback={<Loading />}>
-            {authView === "login" ? (
-              <Login onGoRegister={() => setAuthView("register")} />
-            ) : (
-              <Register onGoLogin={() => setAuthView("login")} />
+            {authView === "login" && (
+              <Login
+                onGoRegister={() => setAuthView("register")}
+                onGoForgot={() => setAuthView("forgot")}
+              />
             )}
+            {authView === "register" && <Register onGoLogin={() => setAuthView("login")} />}
+            {authView === "forgot" && <ForgotPassword onGoLogin={() => setAuthView("login")} />}
           </Suspense>
         </ErrorBoundary>
       </div>
