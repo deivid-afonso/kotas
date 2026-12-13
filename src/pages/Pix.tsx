@@ -74,7 +74,7 @@ export default function Pix() {
     <>
       <div className="page-heading">
         <div>
-          <p className="eyebrow">FINANCEIRO · TAXA R$ 0</p>
+          <p className="eyebrow">FINANCEIRO · PIX DIRETO</p>
           <h1>Pagamentos PIX Direto</h1>
           <p className="muted">
             Configure sua chave PIX para gerar QR Code e Copia e Cola com valor exato da anuidade.
@@ -101,7 +101,7 @@ export default function Pix() {
           <h2>PIX Direto (Padrão Banco Central · BR Code)</h2>
           <p>
             {settings.pix_key
-              ? `Chave configurada (${settings.pix_key_type}) · Sem taxas de intermediário`
+              ? `Chave configurada (${settings.pix_key_type}) · QR Code ativo`
               : "Informe sua chave PIX abaixo para habilitar os QR Codes nas cobranças dos amigos"}
           </p>
         </div>

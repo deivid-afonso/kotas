@@ -97,7 +97,7 @@ export default function UserCharges() {
           <p className="eyebrow">FINANCEIRO · SOMENTE PIX ANUAL</p>
           <h1>Minhas cobranças</h1>
           <p className="muted">
-            Pague sua anuidade consolidada por PIX com taxa zero usando o QR Code ou Copia e Cola.
+            Pague sua anuidade consolidada via PIX usando o QR Code ou Copia e Cola.
           </p>
         </div>
       </div>

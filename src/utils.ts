@@ -1,4 +1,4 @@
-export const DEFAULT_SAFETY_MARGIN_PCT = 20;
+export const DEFAULT_SAFETY_MARGIN_PCT = 44;
 
 export const brl = (value: number) =>
   value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

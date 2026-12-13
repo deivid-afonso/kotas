@@ -50,7 +50,7 @@ export default function Settings({ darkMode, onToggleTheme }: SettingsProps) {
           <div className="setting-row">
             <div>
               <strong>Chave PIX Direto</strong>
-              <p>Gerencie sua chave PIX (taxa R$ 0) e os dados do recebedor.</p>
+              <p>Gerencie sua chave PIX e os dados do recebedor.</p>
             </div>
             <button className="secondary-btn" onClick={() => navigate("/pix")}>
               <Zap size={15} /> Configurar PIX

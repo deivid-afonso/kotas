@@ -35,12 +35,12 @@ describe("default services catalog integrity", () => {
     }
   });
 
-  it("parameterizes all services consistently with +20% on base annual share", () => {
+  it("parameterizes all services consistently with default annual share", () => {
     for (const s of DEFAULT_SERVICES) {
       expect(s.annualValue).toBeGreaterThan(0);
       expect(s.seats).toBeGreaterThan(0);
-      expect(s.safetyMarginPct).toBe(20);
-      expect(s.chargeValue).toBe(calcAnnualShare(s.annualValue, s.seats, 20));
+      expect(s.safetyMarginPct).toBe(44);
+      expect(s.chargeValue).toBe(calcAnnualShare(s.annualValue, s.seats, 44));
       expect(s.chargeValue).toBeGreaterThan(s.annualValue / s.seats);
     }
   });

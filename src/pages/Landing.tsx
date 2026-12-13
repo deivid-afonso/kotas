@@ -63,7 +63,7 @@ const STEPS = [
   {
     num: "04",
     title: "Pague via PIX e acompanhe",
-    desc: "Pague com QR Code ou Copia e Cola (taxa R$ 0), envie o comprovante e veja tudo em tempo real.",
+    desc: "Pague com QR Code ou Copia e Cola direto pelo seu banco, envie o comprovante e veja tudo em tempo real.",
   },
 ];
 
@@ -78,7 +78,7 @@ const FAQS = [
   },
   {
     q: "Por que o pagamento é anual e somente via PIX?",
-    a: "O ciclo anual elimina o trabalho de cobrar e conferir pagamentos todo mês, evita atrasos e traz previsibilidade para o grupo inteiro. O PIX direto (QR Code e Copia e Cola no padrão Banco Central) garante confirmação rápida com taxa R$ 0 de intermediário.",
+    a: "O ciclo anual elimina o trabalho de cobrar e conferir pagamentos todo mês, evita atrasos e traz previsibilidade para o grupo inteiro. O PIX direto (QR Code e Copia e Cola no padrão Banco Central) garante confirmação rápida e simples pelo aplicativo do seu banco.",
   },
   {
     q: "Posso participar de vários serviços ao mesmo tempo?",
@@ -184,7 +184,7 @@ export default function Landing({ onGoLogin, onGoRegister }: LandingProps) {
           <div className="landing-container landing-hero-grid">
             <div className="landing-hero-copy">
               <span className="landing-pill">
-                <Sparkles size={14} /> Divisão de assinaturas anuais · PIX taxa R$ 0
+                <Sparkles size={14} /> Divisão de assinaturas anuais · Pagamento via PIX
               </span>
               <h1>
                 Divida assinaturas de <span>streaming, música e IA</span> e economize até 80% no ano
@@ -307,7 +307,7 @@ export default function Landing({ onGoLogin, onGoRegister }: LandingProps) {
                     <Check size={14} /> Aprove pedidos com suporte a anuidade cheia, proporcional em meses ou isenção
                   </li>
                   <li>
-                    <Check size={14} /> Gere cobranças PIX direto na sua chave (taxa R$ 0) e dê baixa em 1 clique
+                    <Check size={14} /> Gere cobranças PIX direto na sua chave e dê baixa em 1 clique
                   </li>
                 </ul>
               </div>
@@ -401,10 +401,10 @@ export default function Landing({ onGoLogin, onGoRegister }: LandingProps) {
                 <div className="benefit-icon">
                   <QrCode size={20} />
                 </div>
-                <h3>PIX Direto com taxa R$ 0</h3>
+                <h3>PIX Direto simplificado</h3>
                 <p>
-                  Geração automática de QR Code e PIX Copia e Cola no padrão do Banco Central, sem
-                  taxas extras de cartão ou intermediários.
+                  Geração automática de QR Code e PIX Copia e Cola no padrão do Banco Central para
+                  pagar sua anuidade em segundos direto pelo app do banco.
                 </p>
               </article>
               <article className="landing-benefit-card">
