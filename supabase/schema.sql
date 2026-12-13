@@ -289,7 +289,7 @@ create policy "Users and admin read receipts" on storage.objects
 insert into public.services (name, plan, annual_value_cents, safety_margin_pct, charge_value_cents, seats, contracted_at, renews_at, color, notes)
 values
   ('Netflix', 'Premium 4K', 86280, 44, 31061, 4, '2026-01-01', '2027-01-01', '#e50914', 'Qualidade 4K UHD · Catálogo completo de filmes e séries'),
-  ('Amazon Prime', 'Anual (Vídeo + Frete)', 16680, 44, 8006, 3, '2026-01-01', '2027-01-01', '#00a8e1', 'Prime Video, frete grátis Amazon e Prime Music'),
+  ('Amazon Prime', 'Anual (Sem Anúncios + Frete)', 28680, 44, 13766, 3, '2026-01-01', '2027-01-01', '#00a8e1', 'Prime Video sem anúncios, frete grátis Amazon e Prime Music'),
   ('Disney+', 'Premium (4K + ESPN)', 58800, 44, 21168, 4, '2026-01-01', '2027-01-01', '#113ccf', 'Disney, Pixar, Marvel, Star Wars, Star e canais ESPN ao vivo'),
   ('HBO Max', 'Platinum 4K', 53880, 44, 19397, 4, '2025-08-01', '2026-08-01', '#5824d6', 'Catálogo HBO e Warner em 4K · Ciclo anual Ago–Jul'),
   ('Apple TV+', 'Anual (Família)', 27900, 44, 8035, 5, '2026-01-01', '2027-01-01', '#1f2937', 'Apple Originals em 4K · Compartilhamento familiar'),
