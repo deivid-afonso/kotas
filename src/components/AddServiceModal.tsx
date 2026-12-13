@@ -43,7 +43,11 @@ export function AddServiceModal({
   const [marginStr, setMarginStr] = useState(
     service ? String(service.safetyMarginPct) : String(defaultMarginPct),
   );
-  const [autoCalc, setAutoCalc] = useState(true);
+  const [autoCalc, setAutoCalc] = useState(() => {
+    if (!service) return true;
+    const expected = calcAnnualShare(service.annualValue, service.seats, service.safetyMarginPct);
+    return Math.abs(service.chargeValue - expected) < 0.02;
+  });
   const [customChargeStr, setCustomChargeStr] = useState(
     service ? String(service.chargeValue) : "",
   );

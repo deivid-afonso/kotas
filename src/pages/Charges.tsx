@@ -32,7 +32,9 @@ export default function Charges() {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [refYear, setRefYear] = useState(new Date().getFullYear());
-  const [dueDate, setDueDate] = useState(`${new Date().getFullYear()}-02-10`);
+  const [dueDate, setDueDate] = useState(() =>
+    new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10),
+  );
   const [generating, setGenerating] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

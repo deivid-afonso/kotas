@@ -1,3 +1,4 @@
+import { DEFAULT_SERVICES } from "../data";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import type { Service, ServiceInput } from "../types";
 import { toCents } from "../utils";
@@ -35,6 +36,23 @@ function mapRow(row: ServiceRow, approvedCount: number): Service {
     notes: row.notes || "",
     active: row.active ?? true,
   };
+}
+
+export async function listPublicServices(): Promise<Service[]> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase
+      .from("services")
+      .select("*")
+      .eq("active", true)
+      .order("id", { ascending: true });
+
+    if (!error && Array.isArray(data) && data.length > 0) {
+      return (data as ServiceRow[]).map((row) => mapRow(row, 0));
+    }
+    return DEFAULT_SERVICES.map((s) => ({ ...s }));
+  }
+
+  return loadDemoState().services.map((s) => ({ ...s }));
 }
 
 export async function listServices(): Promise<Service[]> {

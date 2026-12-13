@@ -38,6 +38,15 @@ export default function App() {
   const { darkMode, toggleTheme } = useTheme();
   const { user, isAdmin, loading, passwordRecovery } = useAuth();
 
+  const goAuthView = (next: "landing" | "login" | "register" | "forgot") => {
+    setAuthView(next);
+    try {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {
+      /* ignore in non-browser test envs */
+    }
+  };
+
   if (loading) {
     return (
       <div className={`app-shell ${darkMode ? "dark" : ""}`}>
@@ -65,24 +74,24 @@ export default function App() {
           <Suspense fallback={<Loading />}>
             {authView === "landing" && (
               <Landing
-                onGoLogin={() => setAuthView("login")}
-                onGoRegister={() => setAuthView("register")}
+                onGoLogin={() => goAuthView("login")}
+                onGoRegister={() => goAuthView("register")}
               />
             )}
             {authView === "login" && (
               <Login
-                onGoRegister={() => setAuthView("register")}
-                onGoForgot={() => setAuthView("forgot")}
-                onGoHome={() => setAuthView("landing")}
+                onGoRegister={() => goAuthView("register")}
+                onGoForgot={() => goAuthView("forgot")}
+                onGoHome={() => goAuthView("landing")}
               />
             )}
             {authView === "register" && (
               <Register
-                onGoLogin={() => setAuthView("login")}
-                onGoHome={() => setAuthView("landing")}
+                onGoLogin={() => goAuthView("login")}
+                onGoHome={() => goAuthView("landing")}
               />
             )}
-            {authView === "forgot" && <ForgotPassword onGoLogin={() => setAuthView("login")} />}
+            {authView === "forgot" && <ForgotPassword onGoLogin={() => goAuthView("login")} />}
           </Suspense>
         </ErrorBoundary>
       </div>

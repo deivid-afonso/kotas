@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -13,7 +13,9 @@ import {
   Wallet,
   Zap,
 } from "lucide-react";
+import { listPublicServices } from "../api/services";
 import { DEFAULT_SERVICES } from "../data";
+import type { Service } from "../types";
 import { brl } from "../utils";
 
 type CategoryKey = "all" | "video" | "ai" | "lifestyle";
@@ -98,12 +100,27 @@ interface LandingProps {
 }
 
 export default function Landing({ onGoLogin, onGoRegister }: LandingProps) {
+  const [services, setServices] = useState<Service[]>(DEFAULT_SERVICES);
   const [category, setCategory] = useState<CategoryKey>("all");
   const [query, setQuery] = useState("");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
+  useEffect(() => {
+    let cancelled = false;
+    listPublicServices()
+      .then((rows) => {
+        if (!cancelled && rows.length > 0) setServices(rows);
+      })
+      .catch(() => {
+        /* fallback já carregado com DEFAULT_SERVICES */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const filteredServices = useMemo(() => {
-    return DEFAULT_SERVICES.filter((s) => {
+    return services.filter((s) => {
       if (category !== "all" && getCategory(s.name) !== category) return false;
       if (query.trim()) {
         const q = query.toLowerCase();
@@ -115,16 +132,20 @@ export default function Landing({ onGoLogin, onGoRegister }: LandingProps) {
       }
       return true;
     });
-  }, [category, query]);
+  }, [services, category, query]);
 
   const sampleBundle = useMemo(() => {
-    const pick = ["Netflix", "Disney+", "Spotify", "Duolingo", "Google AI Pro (Gemini)"];
-    const items = DEFAULT_SERVICES.filter((s) => pick.includes(s.name));
+    const preferred = ["Netflix", "Disney+", "Spotify", "Duolingo", "Google AI Pro (Gemini)"];
+    const matched = preferred
+      .map((name) => services.find((s) => s.name === name))
+      .filter((s): s is Service => Boolean(s));
+    const items = matched.length >= 3 ? matched : services.slice(0, 5);
     const soloAnnual = items.reduce((sum, s) => sum + s.annualValue, 0);
     const sharedAnnual = items.reduce((sum, s) => sum + s.chargeValue, 0);
-    const savedPct = Math.round(((soloAnnual - sharedAnnual) / soloAnnual) * 100);
+    const savedPct =
+      soloAnnual > 0 ? Math.max(0, Math.round(((soloAnnual - sharedAnnual) / soloAnnual) * 100)) : 0;
     return { items, soloAnnual, sharedAnnual, savedPct };
-  }, []);
+  }, [services]);
 
   return (
     <div className="landing-page">
@@ -188,7 +209,7 @@ export default function Landing({ onGoLogin, onGoRegister }: LandingProps) {
                   <Check size={14} /> Pagamento único anual via PIX
                 </span>
                 <span>
-                  <Check size={14} /> {DEFAULT_SERVICES.length} serviços disponíveis
+                  <Check size={14} /> {services.length} serviços disponíveis
                 </span>
                 <span>
                   <Check size={14} /> Sem senhas expostas
@@ -223,7 +244,7 @@ export default function Landing({ onGoLogin, onGoRegister }: LandingProps) {
                 <div>
                   <small>Total anual no grupo</small>
                   <strong>{brl(sampleBundle.sharedAnnual)}</strong>
-                  <span>≈ {brl(sampleBundle.sharedAnnual / 12)}/mês pelos 5 serviços</span>
+                  <span>≈ {brl(sampleBundle.sharedAnnual / 12)}/mês pelos {sampleBundle.items.length} serviços</span>
                 </div>
                 <button type="button" className="primary-btn" onClick={onGoRegister}>
                   Quero economizar
@@ -319,7 +340,7 @@ export default function Landing({ onGoLogin, onGoRegister }: LandingProps) {
               <div className="landing-cat-pills" role="tablist" aria-label="Categorias de serviços">
                 {(
                   [
-                    ["all", `Todos (${DEFAULT_SERVICES.length})`],
+                    ["all", `Todos (${services.length})`],
                     ["video", "Streaming & TV"],
                     ["ai", "IA & Produtividade"],
                     ["lifestyle", "Música, Esportes & Idiomas"],

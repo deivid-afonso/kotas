@@ -1,5 +1,5 @@
 import { Bell, LogOut, Menu, Moon, Sun } from "lucide-react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 
 const titles: Record<string, string> = {
@@ -21,7 +21,8 @@ interface TopbarProps {
 
 export function Topbar({ onMenuOpen, darkMode, onToggleTheme }: TopbarProps) {
   const { pathname } = useLocation();
-  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const { user, isAdmin, logout } = useAuth();
   const pageTitle = titles[pathname] ?? "Dashboard";
   const initials = user?.name.split(" ").map((n) => n[0]).slice(0, 2).join("") ?? "?";
 
@@ -44,9 +45,13 @@ export function Topbar({ onMenuOpen, darkMode, onToggleTheme }: TopbarProps) {
         >
           {darkMode ? <Sun size={18} /> : <Moon size={18} />}
         </button>
-        <button className="icon-btn" aria-label="Notificações">
+        <button
+          className="icon-btn"
+          onClick={() => navigate(isAdmin ? "/requests" : "/charges")}
+          title={isAdmin ? "Ver solicitações" : "Ver minhas cobranças"}
+          aria-label={isAdmin ? "Ver solicitações" : "Ver minhas cobranças"}
+        >
           <Bell size={19} />
-          <i />
         </button>
         <button className="icon-btn" onClick={logout} title="Sair" aria-label="Sair da conta">
           <LogOut size={18} />

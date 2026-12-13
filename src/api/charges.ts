@@ -117,7 +117,7 @@ export async function generateAnnualCharges(
     const existing = existingCharges.find(
       (c) => c.user_id === userId && c.reference_year === referenceYear,
     );
-    if (existing && existing.status === "pago") {
+    if (existing && (existing.status === "pago" || existing.status === "aguardando_confirmacao")) {
       skippedPaid++;
       continue;
     }

@@ -155,6 +155,7 @@ create index if not exists idx_charge_items_charge on public.annual_charge_items
 -- Permissões (GRANT) para projetos Supabase recentes + Row Level Security (RLS)
 -- ============================================================================
 grant usage on schema public to anon, authenticated;
+grant select on public.services to anon;
 grant select, insert, update, delete on
   public.profiles,
   public.app_settings,
@@ -196,10 +197,11 @@ drop policy if exists "Admin updates settings" on public.app_settings;
 create policy "Admin updates settings" on public.app_settings
   for all using (public.is_admin());
 
--- services (todos autenticados veem serviços ativos; admin gerencia tudo)
+-- services (página inicial e autenticados veem serviços ativos; admin gerencia tudo)
 drop policy if exists "Authenticated read services" on public.services;
-create policy "Authenticated read services" on public.services
-  for select to authenticated using (active = true or public.is_admin());
+drop policy if exists "Public read active services" on public.services;
+create policy "Public read active services" on public.services
+  for select to anon, authenticated using (active = true or public.is_admin());
 
 drop policy if exists "Admin manages services" on public.services;
 create policy "Admin manages services" on public.services
@@ -213,6 +215,12 @@ create policy "Authenticated read approved counts" on public.service_requests
 drop policy if exists "Users create own requests" on public.service_requests;
 create policy "Users create own requests" on public.service_requests
   for insert to authenticated
+  with check (user_id = auth.uid() and status = 'solicitado' and is_exempt = false);
+
+drop policy if exists "Users resubmit rejected request" on public.service_requests;
+create policy "Users resubmit rejected request" on public.service_requests
+  for update to authenticated
+  using (user_id = auth.uid() and status = 'recusado')
   with check (user_id = auth.uid() and status = 'solicitado' and is_exempt = false);
 
 drop policy if exists "Users cancel own pending request" on public.service_requests;

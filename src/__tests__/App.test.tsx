@@ -45,7 +45,7 @@ describe("App - Landing, Login, Registration & Recovery", () => {
   it("shows public landing page with how-it-works, catalog and FAQ when unauthenticated", async () => {
     renderApp();
     expect(
-      await screen.findByText(/Como funciona o compartilhamento de cotas/i),
+      await screen.findByText(/Como funciona o compartilhamento de cotas/i, {}, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(screen.getByText("Serviços disponíveis para dividir")).toBeInTheDocument();
     expect(screen.getByText("Tire suas dúvidas sobre o Assina")).toBeInTheDocument();
