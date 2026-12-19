@@ -1,13 +1,23 @@
-import { useEffect, useState } from "react";
-import { Search, Users } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { ChevronRight, Search, Users } from "lucide-react";
 import { listUsers, type RegisteredUser } from "../api/users";
 import { listAllRequests, type ServiceRequest } from "../api/requests";
 import { listServices } from "../api/services";
 import { listAllCharges } from "../api/charges";
+import { getAppSettings } from "../api/settings";
 import { ApiError } from "../api/client";
 import type { AnnualCharge, Service } from "../types";
-import { brlFromCents, calcProportionalCents, toCents } from "../utils";
+import {
+  brlFromCents,
+  calcProportionalCents,
+  getPaidCents,
+  getRemainingCents,
+  isServicePaidInCharge,
+  toCents,
+} from "../utils";
 import { StatusPill } from "../components/StatusPill";
+import { ParticipantDetailModal } from "../components/ParticipantDetailModal";
+import { PaymentModal } from "../components/PaymentModal";
 
 export default function Participants() {
   const [query, setQuery] = useState("");
@@ -16,20 +26,36 @@ export default function Participants() {
   const [services, setServices] = useState<Service[]>([]);
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [charges, setCharges] = useState<AnnualCharge[]>([]);
+  const [refYear, setRefYear] = useState(() => new Date().getFullYear());
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [paymentModalChargeId, setPaymentModalChargeId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
   useEffect(() => {
-    Promise.all([listUsers(), listServices(), listAllRequests(), listAllCharges()])
-      .then(([u, s, r, c]) => {
+    let cancelled = false;
+    Promise.all([listUsers(), listServices(), listAllRequests(), listAllCharges(), getAppSettings()])
+      .then(([u, s, r, c, settings]) => {
+        if (cancelled) return;
         setUsers(u);
         setServices(s);
         setRequests(r);
         setCharges(c);
+        setRefYear(settings.reference_year || new Date().getFullYear());
+        setError(null);
       })
-      .catch((e) => setError(e instanceof ApiError ? e.message : "Erro ao carregar participantes."))
-      .finally(() => setLoading(false));
-  }, []);
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof ApiError ? e.message : "Erro ao carregar participantes.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
 
   const serviceById = new Map(services.map((s) => [s.id, s]));
 
@@ -44,13 +70,20 @@ export default function Participants() {
     return true;
   });
 
+  const selectedUser = selectedUserId ? users.find((u) => u.id === selectedUserId) ?? null : null;
+  const paymentModalCharge = paymentModalChargeId
+    ? charges.find((c) => c.id === paymentModalChargeId) ?? null
+    : null;
+
   return (
     <>
       <div className="page-heading">
         <div>
           <p className="eyebrow">GESTÃO</p>
           <h1>Participantes</h1>
-          <p className="muted">Amigos cadastrados, grupos ativos e situação da anuidade PIX.</p>
+          <p className="muted">
+            Clique em qualquer participante para conferir serviços ativos, pagos, pendentes e histórico.
+          </p>
         </div>
         <span className="info-chip">
           <Users size={15} /> {users.length} cadastrado{users.length !== 1 ? "s" : ""}
@@ -110,6 +143,7 @@ export default function Participants() {
                 <th>Serviços</th>
                 <th>Anuidade estimada</th>
                 <th>Pagamento</th>
+                <th aria-label="Abrir detalhes" />
               </tr>
             </thead>
             <tbody>
@@ -124,10 +158,19 @@ export default function Participants() {
                     calcProportionalCents(r.custom_charge_cents ?? toCents(svc.chargeValue), r.months_charged || 12)
                   );
                 }, 0);
-                const latestCharge = charges.find((c) => c.user_id === u.id);
+                const latestCharge =
+                  charges.find((c) => c.user_id === u.id && c.reference_year === refYear) ??
+                  charges.find((c) => c.user_id === u.id);
+                const paidCents = latestCharge ? getPaidCents(latestCharge) : 0;
+                const remainingCents = latestCharge ? getRemainingCents(latestCharge) : 0;
 
                 return (
-                  <tr key={u.id}>
+                  <tr
+                    key={u.id}
+                    onClick={() => setSelectedUserId(u.id)}
+                    style={{ cursor: "pointer" }}
+                    title={`Clique para ver serviços ativos, pagos e pendentes de ${u.name}`}
+                  >
                     <td>
                       <div className="person">
                         <div className="person-avatar">
@@ -157,12 +200,17 @@ export default function Participants() {
                         <div className="service-tags">
                           {userReqs.map((r) => {
                             const svc = serviceById.get(r.service_id);
+                            const isPaid =
+                              r.status === "aprovado" &&
+                              !r.is_exempt &&
+                              isServicePaidInCharge(latestCharge, r.service_id, r.service_name);
                             return (
                               <span key={r.id} style={{ borderColor: svc?.color ?? "#999" }}>
                                 {r.service_name}
                                 {r.is_exempt ? " (Isento)" : ""}
+                                {isPaid ? " · Pago" : ""}
                                 {r.status === "solicitado" && " ⏳"}
-                                {r.status === "aprovado" && " ✓"}
+                                {r.status === "aprovado" && !isPaid && !r.is_exempt && " ✓"}
                                 {r.status === "recusado" && " ✗"}
                               </span>
                             );
@@ -171,16 +219,27 @@ export default function Participants() {
                       )}
                     </td>
                     <td>
-                      <b>{brlFromCents(annualCents)}</b>
+                      <b>{brlFromCents(latestCharge ? latestCharge.total_cents : annualCents)}</b>
                     </td>
                     <td>
                       {latestCharge ? (
-                        <StatusPill status={latestCharge.status} />
+                        <div>
+                          <StatusPill status={latestCharge.status} />
+                          {latestCharge.status === "parcial" && (
+                            <small className="muted" style={{ display: "block", marginTop: 3 }}>
+                              Pago {brlFromCents(paidCents)} · Falta{" "}
+                              <b className="negative">{brlFromCents(remainingCents)}</b>
+                            </small>
+                          )}
+                        </div>
                       ) : (
                         <span className={`tag-status ${approved.length > 0 ? "ativo" : "pendente"}`}>
                           {approved.length > 0 ? "A cobrar" : "Sem cota"}
                         </span>
                       )}
+                    </td>
+                    <td style={{ textAlign: "right", width: 32 }}>
+                      <ChevronRight size={16} className="muted" />
                     </td>
                   </tr>
                 );
@@ -189,6 +248,30 @@ export default function Participants() {
           </table>
         )}
       </div>
+
+      {selectedUser && (
+        <ParticipantDetailModal
+          user={selectedUser}
+          requests={requests.filter((r) => r.user_id === selectedUser.id)}
+          services={services}
+          charges={charges.filter((c) => c.user_id === selectedUser.id)}
+          refYear={refYear}
+          onClose={() => setSelectedUserId(null)}
+          onUpdated={reload}
+          onOpenPaymentModal={(charge) => {
+            setSelectedUserId(null);
+            setPaymentModalChargeId(charge.id);
+          }}
+        />
+      )}
+
+      {paymentModalCharge && (
+        <PaymentModal
+          charge={paymentModalCharge}
+          onClose={() => setPaymentModalChargeId(null)}
+          onUpdated={reload}
+        />
+      )}
     </>
   );
 }

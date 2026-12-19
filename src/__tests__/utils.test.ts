@@ -3,9 +3,11 @@ import {
   addMonthsToIsoDate,
   brl,
   buildInstallmentSchedule,
+  buildServicePaymentTag,
   calcAnnualShare,
   calcProportionalCents,
   formatDate,
+  isServicePaidInCharge,
 } from "../utils";
 
 describe("brl", () => {
@@ -85,5 +87,46 @@ describe("buildInstallmentSchedule", () => {
       }),
     ).toEqual([]);
     expect(addMonthsToIsoDate("2026-11-15", 2)).toBe("2027-01-15");
+  });
+});
+
+describe("isServicePaidInCharge", () => {
+  it("marks only the specifically paid service on a partial charge", () => {
+    const partialCharge = {
+      status: "parcial" as const,
+      items: [
+        {
+          service_id: 7,
+          service_name: "YouTube Premium",
+          base_cents: 15000,
+          adjustment_cents: 0,
+          adjustment_reason: "",
+          months_charged: 12,
+        },
+        {
+          service_id: 10,
+          service_name: "Duolingo",
+          base_cents: 6000,
+          adjustment_cents: 0,
+          adjustment_reason: "",
+          months_charged: 12,
+        },
+      ],
+      payments: [
+        {
+          id: 1,
+          charge_id: 1,
+          amount_cents: 6000,
+          method: "pix" as const,
+          paid_at: "2026-12-19T12:00:00Z",
+          note: buildServicePaymentTag(10, "Duolingo"),
+          receipt_url: null,
+          created_at: "2026-12-19T12:00:00Z",
+        },
+      ],
+    };
+
+    expect(isServicePaidInCharge(partialCharge, 10, "Duolingo")).toBe(true);
+    expect(isServicePaidInCharge(partialCharge, 7, "YouTube Premium")).toBe(false);
   });
 });

@@ -130,6 +130,30 @@ export function buildInstallmentSchedule(
   return items;
 }
 
+export function buildServicePaymentTag(serviceId: number, serviceName: string): string {
+  return `Pago: ${serviceName} [svc:${serviceId}]`;
+}
+
+export function isServicePaidInCharge(
+  charge: Pick<AnnualCharge, "status" | "items" | "payments"> | undefined,
+  serviceId: number,
+  serviceName?: string,
+): boolean {
+  if (!charge) return false;
+  const hasItem = charge.items.some((it) => it.service_id === serviceId);
+  if (charge.status === "pago" && hasItem) return true;
+  if (!charge.payments || charge.payments.length === 0) return false;
+
+  const idToken = `[svc:${serviceId}]`;
+  const normalizedName = serviceName?.trim().toLowerCase();
+  return charge.payments.some((p) => {
+    const note = (p.note ?? "").toLowerCase();
+    if (note.includes(idToken)) return true;
+    if (normalizedName && note.includes(`pago: ${normalizedName}`)) return true;
+    return false;
+  });
+}
+
 export function buildWhatsAppUrl(phone: string | undefined, message: string): string | null {
   const digits = (phone ?? "").replace(/\D/g, "");
   if (digits.length < 10) return null;
