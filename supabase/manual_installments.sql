@@ -17,7 +17,7 @@ security definer
 set search_path = public
 as $$
 begin
-  if not public.is_admin() then
+  if auth.uid() is not null and not public.is_admin() then
     if new.total_cents is distinct from old.total_cents
        or new.paid_cents is distinct from old.paid_cents
        or new.installment_count is distinct from old.installment_count

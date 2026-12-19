@@ -10,12 +10,14 @@ import type { AnnualCharge, AppSettings, Service } from "../types";
 import {
   brl,
   brlFromCents,
+  buildChargePixTxid,
   buildInstallmentSchedule,
   calcProportionalCents,
   formatDate,
   getPaidCents,
   getPaymentProgressPct,
   getRemainingCents,
+  isServicePaidInCharge,
   toCents,
 } from "../utils";
 import { Metric } from "../components/Metric";
@@ -87,9 +89,16 @@ export default function UserCharges() {
     setFeedback(null);
     try {
       const customVal = customPixByCharge[charge.id]?.trim();
+      const remaining = getRemainingCents(charge);
+      const parsedCustom = customVal ? Number(customVal.replace(",", ".")) : NaN;
+      if (customVal && (!Number.isFinite(parsedCustom) || parsedCustom <= 0 || toCents(parsedCustom) > remaining)) {
+        setError(`Informe um valor parcial entre R$ 0,01 e ${brlFromCents(remaining)}, ou deixe em branco para o saldo total.`);
+        setSendingId(null);
+        return;
+      }
       const baseNote = noteByCharge[charge.id]?.trim() ?? "";
       const composedNote =
-        customVal && Number(customVal.replace(",", ".")) > 0
+        customVal && parsedCustom > 0
           ? `Valor informado: R$ ${customVal}${baseNote ? ` · ${baseNote}` : ""}`
           : baseNote;
       await submitPaymentProof(charge.id, composedNote, fileByCharge[charge.id] ?? null);
@@ -125,7 +134,7 @@ export default function UserCharges() {
         </div>
       )}
 
-      <div className="metric-grid compact" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+      <div className="metric-grid compact three-cols">
         <Metric
           label="Serviços aprovados"
           value={String(approvedReqs.length)}
@@ -165,12 +174,16 @@ export default function UserCharges() {
               (c.status === "pendente" || c.status === "parcial" || c.status === "vencido") &&
               remainingCents > 0;
 
-            const customParsed = Number((customPixByCharge[c.id] ?? "").replace(",", "."));
+            const rawCustom = (customPixByCharge[c.id] ?? "").trim();
+            const customParsed = Number(rawCustom.replace(",", "."));
+            const isCustomInvalid =
+              rawCustom.length > 0 &&
+              (!Number.isFinite(customParsed) || customParsed <= 0 || toCents(customParsed) > remainingCents);
             const pixAmountReais =
-              Number.isFinite(customParsed) && customParsed > 0 && toCents(customParsed) <= remainingCents
+              rawCustom.length > 0 && !isCustomInvalid
                 ? customParsed
                 : remainingCents / 100;
-            const txid = `${c.pix_txid || `ASSINA${c.reference_year}C${c.id}`}P${c.payments.length + 1}`.slice(0, 25);
+            const txid = buildChargePixTxid(c);
 
             return (
               <div className="panel" key={c.id} style={{ padding: 22, marginBottom: 18 }}>
@@ -207,17 +220,44 @@ export default function UserCharges() {
                 )}
 
                 <div className="charge-items-list">
-                  {c.items.map((it, idx) => (
-                    <div className="charge-item-row" key={`${c.id}-${it.service_id}-${idx}`}>
-                      <span>
-                        <b>{it.service_name}</b>
-                        {it.adjustment_reason && (
-                          <small className="muted"> · {it.adjustment_reason}</small>
-                        )}
-                      </span>
-                      <b>{brlFromCents(it.base_cents + it.adjustment_cents)}</b>
-                    </div>
-                  ))}
+                  {c.items.map((it, idx) => {
+                    const itemCents = it.base_cents + it.adjustment_cents;
+                    const itemPaid = isServicePaidInCharge(c, it.service_id, it.service_name);
+                    const itemStatus =
+                      itemCents === 0 ? "isento" : itemPaid ? "pago" : c.status === "parcial" ? "pendente" : c.status;
+                    return (
+                      <div className="charge-item-row" key={`${c.id}-${it.service_id}-${idx}`}>
+                        <span>
+                          <b>{it.service_name}</b>
+                          {it.adjustment_reason && (
+                            <small className="muted"> · {it.adjustment_reason}</small>
+                          )}
+                        </span>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                          <StatusPill status={itemStatus} />
+                          <b>{brlFromCents(itemCents)}</b>
+                          {canPay && !itemPaid && itemCents > 0 && itemCents < remainingCents && (
+                            <button
+                              type="button"
+                              className="secondary-btn tiny-btn"
+                              onClick={() => {
+                                setCustomPixByCharge((prev) => ({
+                                  ...prev,
+                                  [c.id]: (itemCents / 100).toFixed(2).replace(".", ","),
+                                }));
+                                setNoteByCharge((prev) => ({
+                                  ...prev,
+                                  [c.id]: `Pagamento: ${it.service_name}`,
+                                }));
+                              }}
+                            >
+                              Pagar este
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 {schedule.length > 0 && (
@@ -308,13 +348,18 @@ export default function UserCharges() {
                         <span>Quer pagar um valor parcial agora? (opcional, máx. {brlFromCents(remainingCents)})</span>
                         <input
                           inputMode="decimal"
-                          placeholder={`Saldo total: ${(remainingCents / 100).toFixed(2)}`}
+                          placeholder={`Saldo total: ${(remainingCents / 100).toFixed(2).replace(".", ",")}`}
                           value={customPixByCharge[c.id] ?? ""}
                           onChange={(e) =>
                             setCustomPixByCharge((prev) => ({ ...prev, [c.id]: e.target.value }))
                           }
                         />
                       </label>
+                      {isCustomInvalid && (
+                        <small className="negative" style={{ display: "block", marginTop: 4 }}>
+                          Valor inválido: informe entre R$ 0,01 e {brlFromCents(remainingCents)}.
+                        </small>
+                      )}
                     </div>
 
                     <PixQrBox

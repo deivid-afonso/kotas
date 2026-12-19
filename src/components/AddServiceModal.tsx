@@ -115,8 +115,18 @@ export function AddServiceModal({
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={service ? "Editar serviço" : "Adicionar serviço"}>
-      <div className="modal" style={{ width: "min(640px, 100%)", maxHeight: "92vh", overflowY: "auto" }}>
+      <div
+        className="modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-label={service ? "Editar serviço" : "Adicionar serviço"}
+        onClick={onClose}
+      >
+        <div
+          className="modal"
+          style={{ width: "min(640px, 100%)", maxHeight: "92vh", overflowY: "auto" }}
+          onClick={(e) => e.stopPropagation()}
+        >
         <div className="modal-header">
           <div>
             <p className="eyebrow">{service ? "EDITAR ASSINATURA" : "NOVO CADASTRO"}</p>
@@ -173,7 +183,7 @@ export function AddServiceModal({
               />
             </label>
             <label>
-              Divisor base (sem limite de participantes)
+              Base de divisão (pessoas)
               <input
                 type="number"
                 min={1}

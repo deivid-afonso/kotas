@@ -58,6 +58,26 @@ export function getPaymentProgressPct(
   return Math.min(100, Math.round((getPaidCents(charge) / charge.total_cents) * 100));
 }
 
+export function getTodayLocalIso(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function defaultDueDateISO(daysFromNow = 10): string {
+  const dt = new Date();
+  dt.setDate(dt.getDate() + daysFromNow);
+  return getTodayLocalIso(dt);
+}
+
+export function buildChargePixTxid(
+  charge: Pick<AnnualCharge, "id" | "reference_year" | "pix_txid" | "payments">,
+): string {
+  const base = charge.pix_txid || `ASSINA${charge.reference_year}C${charge.id}`;
+  return `${base}P${charge.payments.length + 1}`.slice(0, 25);
+}
+
 export function isChargeOverdue(charge: Pick<AnnualCharge, "due_date" | "status">): boolean {
   if (
     charge.status === "pago" ||
@@ -68,8 +88,7 @@ export function isChargeOverdue(charge: Pick<AnnualCharge, "due_date" | "status"
   }
   if (charge.status === "vencido") return true;
   if (!charge.due_date) return false;
-  const today = new Date().toISOString().slice(0, 10);
-  return charge.due_date < today;
+  return charge.due_date < getTodayLocalIso();
 }
 
 export function addMonthsToIsoDate(isoDate: string, monthsToAdd: number): string {
@@ -88,8 +107,9 @@ export function addMonthsToIsoDate(isoDate: string, monthsToAdd: number): string
 
 export function buildInstallmentSchedule(
   charge: Pick<AnnualCharge, "total_cents" | "paid_cents" | "status" | "due_date" | "installment_count">,
-  todayIso = new Date().toISOString().slice(0, 10),
+  todayIso = getTodayLocalIso(),
 ): InstallmentItem[] {
+  if (charge.status === "isento" || charge.status === "cancelado") return [];
   const count = Math.max(1, Math.min(12, Math.round(charge.installment_count ?? 1)));
   if (count <= 1 || charge.total_cents <= 0) return [];
 
@@ -148,7 +168,9 @@ export function isServicePaidInCharge(
   const normalizedName = serviceName?.trim().toLowerCase();
   return charge.payments.some((p) => {
     const note = (p.note ?? "").toLowerCase();
-    if (note.includes(idToken)) return true;
+    if (note.includes("[svc:")) {
+      return note.includes(idToken);
+    }
     if (normalizedName && note.includes(`pago: ${normalizedName}`)) return true;
     return false;
   });

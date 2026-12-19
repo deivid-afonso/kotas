@@ -15,6 +15,7 @@ import {
   getPaidCents,
   getPaymentProgressPct,
   getRemainingCents,
+  getTodayLocalIso,
   toCents,
 } from "../utils";
 import { StatusPill } from "./StatusPill";
@@ -41,7 +42,7 @@ export function PaymentModal({ charge, onClose, onUpdated }: PaymentModalProps) 
     remainingCents > 0 ? (remainingCents / 100).toFixed(2) : "",
   );
   const [method, setMethod] = useState<PaymentMethod>("pix");
-  const [paidAt, setPaidAt] = useState(() => new Date().toISOString().slice(0, 10));
+  const [paidAt, setPaidAt] = useState(() => getTodayLocalIso());
   const [note, setNote] = useState("");
   const [savedInstallments, setSavedInstallments] = useState(
     Math.max(1, Math.min(12, charge.installment_count ?? 1)),

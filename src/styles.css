@@ -115,7 +115,9 @@ a{text-decoration:none;color:inherit}.sidebar nav a{display:flex;align-items:cen
 /* Proof upload & Charge breakdown */
 .charge-items-list{border:1px solid #eef0f4;border-radius:8px;overflow:hidden}
 .dark .charge-items-list{border-color:#273247}
-.charge-item-row{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid #f0f1f5;font-size:12px}
+.charge-item-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px;border-bottom:1px solid #f0f1f5;font-size:12px}
+.metric-grid.three-cols{grid-template-columns:repeat(3,1fr)}
+@media(max-width:760px){.metric-grid.three-cols{grid-template-columns:1fr}}
 .charge-item-row:last-child{border-bottom:0}
 .dark .charge-item-row{border-color:#273247}
 .proof-box{margin-top:16px;padding-top:16px;border-top:1px solid #eef0f4}

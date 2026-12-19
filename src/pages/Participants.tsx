@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronRight, Search, Users } from "lucide-react";
 import { listUsers, type RegisteredUser } from "../api/users";
 import { listAllRequests, type ServiceRequest } from "../api/requests";
@@ -6,9 +6,11 @@ import { listServices } from "../api/services";
 import { listAllCharges } from "../api/charges";
 import { getAppSettings } from "../api/settings";
 import { ApiError } from "../api/client";
-import type { AnnualCharge, Service } from "../types";
+import { DEFAULT_SETTINGS } from "../data";
+import type { AnnualCharge, AppSettings, Service } from "../types";
 import {
   brlFromCents,
+  buildChargePixTxid,
   calcProportionalCents,
   getPaidCents,
   getRemainingCents,
@@ -18,6 +20,7 @@ import {
 import { StatusPill } from "../components/StatusPill";
 import { ParticipantDetailModal } from "../components/ParticipantDetailModal";
 import { PaymentModal } from "../components/PaymentModal";
+import { PixQrModal } from "../components/PixQrModal";
 
 export default function Participants() {
   const [query, setQuery] = useState("");
@@ -26,9 +29,11 @@ export default function Participants() {
   const [services, setServices] = useState<Service[]>([]);
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [charges, setCharges] = useState<AnnualCharge[]>([]);
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [refYear, setRefYear] = useState(() => new Date().getFullYear());
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [paymentModalChargeId, setPaymentModalChargeId] = useState<number | null>(null);
+  const [pixModalChargeId, setPixModalChargeId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -37,13 +42,14 @@ export default function Participants() {
   useEffect(() => {
     let cancelled = false;
     Promise.all([listUsers(), listServices(), listAllRequests(), listAllCharges(), getAppSettings()])
-      .then(([u, s, r, c, settings]) => {
+      .then(([u, s, r, c, appSettings]) => {
         if (cancelled) return;
         setUsers(u);
         setServices(s);
         setRequests(r);
         setCharges(c);
-        setRefYear(settings.reference_year || new Date().getFullYear());
+        setSettings(appSettings);
+        setRefYear(appSettings.reference_year || new Date().getFullYear());
         setError(null);
       })
       .catch((e) => {
@@ -57,7 +63,7 @@ export default function Participants() {
     };
   }, [reloadKey]);
 
-  const serviceById = new Map(services.map((s) => [s.id, s]));
+  const serviceById = useMemo(() => new Map(services.map((s) => [s.id, s])), [services]);
 
   const filtered = users.filter((u) => {
     const match =
@@ -73,6 +79,9 @@ export default function Participants() {
   const selectedUser = selectedUserId ? users.find((u) => u.id === selectedUserId) ?? null : null;
   const paymentModalCharge = paymentModalChargeId
     ? charges.find((c) => c.id === paymentModalChargeId) ?? null
+    : null;
+  const pixModalCharge = pixModalChargeId
+    ? charges.find((c) => c.id === pixModalChargeId) ?? null
     : null;
 
   return (
@@ -167,7 +176,14 @@ export default function Participants() {
                 return (
                   <tr
                     key={u.id}
+                    tabIndex={0}
                     onClick={() => setSelectedUserId(u.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedUserId(u.id);
+                      }
+                    }}
                     style={{ cursor: "pointer" }}
                     title={`Clique para ver serviços ativos, pagos e pendentes de ${u.name}`}
                   >
@@ -255,12 +271,17 @@ export default function Participants() {
           requests={requests.filter((r) => r.user_id === selectedUser.id)}
           services={services}
           charges={charges.filter((c) => c.user_id === selectedUser.id)}
+          settings={settings}
           refYear={refYear}
           onClose={() => setSelectedUserId(null)}
           onUpdated={reload}
           onOpenPaymentModal={(charge) => {
             setSelectedUserId(null);
             setPaymentModalChargeId(charge.id);
+          }}
+          onOpenPixModal={(charge) => {
+            setSelectedUserId(null);
+            setPixModalChargeId(charge.id);
           }}
         />
       )}
@@ -270,6 +291,22 @@ export default function Participants() {
           charge={paymentModalCharge}
           onClose={() => setPaymentModalChargeId(null)}
           onUpdated={reload}
+        />
+      )}
+
+      {pixModalCharge && (
+        <PixQrModal
+          title={`PIX de ${pixModalCharge.participant_name}`}
+          subtitle={
+            getPaidCents(pixModalCharge) > 0
+              ? `Saldo restante da Anuidade ${pixModalCharge.reference_year} (já pago ${brlFromCents(getPaidCents(pixModalCharge))})`
+              : `Anuidade ${pixModalCharge.reference_year} · ${pixModalCharge.items.map((i) => i.service_name).join(", ")}`
+          }
+          amount={getRemainingCents(pixModalCharge) / 100}
+          txid={buildChargePixTxid(pixModalCharge)}
+          description={`Anuidade ${pixModalCharge.reference_year}`}
+          settings={settings}
+          onClose={() => setPixModalChargeId(null)}
         />
       )}
     </>

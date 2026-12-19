@@ -2,22 +2,30 @@ import { useEffect, useState } from "react";
 import { ArrowDownToLine, FileBarChart } from "lucide-react";
 import { listServices } from "../api/services";
 import { listAllCharges } from "../api/charges";
+import { ApiError } from "../api/client";
 import type { AnnualCharge, Service } from "../types";
-import { brl, brlFromCents, formatDate } from "../utils";
+import { brl, brlFromCents, formatDate, getPaidCents, getTodayLocalIso } from "../utils";
 
 export default function Reports() {
   const [services, setServices] = useState<Service[]>([]);
   const [charges, setCharges] = useState<AnnualCharge[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     Promise.all([listServices(), listAllCharges()])
       .then(([s, c]) => {
+        if (cancelled) return;
         setServices(s);
         setCharges(c);
+        setError(null);
       })
-      .catch(() => {
-        /* ok */
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof ApiError ? e.message : "Erro ao carregar relatórios.");
       });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const totalCost = services.reduce((s, item) => s + item.annualValue, 0);
@@ -26,8 +34,8 @@ export default function Reports() {
     0,
   );
   const totalPaidCents = charges
-    .filter((c) => c.status === "pago")
-    .reduce((s, c) => s + c.total_cents, 0);
+    .filter((c) => c.status !== "cancelado" && c.status !== "isento")
+    .reduce((s, c) => s + getPaidCents(c), 0);
 
   const handleExportCsv = () => {
     const header = [
@@ -53,7 +61,7 @@ export default function Reports() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `assina-relatorio-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `assina-relatorio-${getTodayLocalIso()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -72,6 +80,12 @@ export default function Reports() {
           <ArrowDownToLine size={16} /> Exportar CSV (Planilha)
         </button>
       </div>
+
+      {error && (
+        <div className="login-error" role="alert" style={{ marginBottom: 16 }}>
+          {error}
+        </div>
+      )}
 
       <div className="report-grid" style={{ marginBottom: 18 }}>
         <div className="report-card panel">

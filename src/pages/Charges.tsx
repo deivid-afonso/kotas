@@ -34,14 +34,17 @@ import type { AnnualCharge, AppSettings, ChargeStatus, Service } from "../types"
 import {
   brl,
   brlFromCents,
+  buildChargePixTxid,
   buildInstallmentSchedule,
   buildWhatsAppUrl,
   calcProportionalCents,
+  defaultDueDateISO,
   formatDate,
   getPaidCents,
   getPaymentProgressPct,
   getRemainingCents,
   isChargeOverdue,
+  isServicePaidInCharge,
   toCents,
 } from "../utils";
 import { Metric } from "../components/Metric";
@@ -72,15 +75,18 @@ export default function Charges() {
   const [expandedApps, setExpandedApps] = useState<Record<number, boolean>>({});
 
   const [refYear, setRefYear] = useState(new Date().getFullYear());
-  const [dueDate, setDueDate] = useState(() =>
-    new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10),
-  );
+  const [dueDate, setDueDate] = useState(() => defaultDueDateISO());
   const [generating, setGenerating] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedPix, setSelectedPix] = useState<AnnualCharge | null>(null);
-  const [selectedPayment, setSelectedPayment] = useState<AnnualCharge | null>(null);
+  const [selectedPixId, setSelectedPixId] = useState<number | null>(null);
+  const [selectedPaymentId, setSelectedPaymentId] = useState<number | null>(null);
+
+  const selectedPix = selectedPixId ? charges.find((c) => c.id === selectedPixId) ?? null : null;
+  const selectedPayment = selectedPaymentId
+    ? charges.find((c) => c.id === selectedPaymentId) ?? null
+    : null;
 
   const [reloadKey, setReloadKey] = useState(0);
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
@@ -400,11 +406,26 @@ export default function Charges() {
             ? 0
             : calcProportionalCents(req.custom_charge_cents ?? toCents(svc.chargeValue), req.months_charged || 12);
 
+        const explicitlyPaid = Boolean(
+          charge && !req.is_exempt && isServicePaidInCharge(charge, svc.id, svc.name),
+        );
         const ratio =
           charge && charge.total_cents > 0 ? Math.min(1, getPaidCents(charge) / charge.total_cents) : 0;
-        const paidPartCents = req.is_exempt ? 0 : Math.round(itemCents * ratio);
+        const paidPartCents = req.is_exempt
+          ? 0
+          : explicitlyPaid
+            ? itemCents
+            : Math.round(itemCents * ratio);
         const remainingPartCents = req.is_exempt ? 0 : Math.max(0, itemCents - paidPartCents);
-        const status = req.is_exempt ? "isento" : charge ? charge.status : "sem_cobranca";
+        const status = req.is_exempt
+          ? "isento"
+          : explicitlyPaid
+            ? "pago"
+            : charge
+              ? charge.status === "parcial" && !explicitlyPaid
+                ? "pendente"
+                : charge.status
+              : "sem_cobranca";
 
         return {
           userId: req.user_id,
@@ -463,7 +484,7 @@ export default function Charges() {
 
   // KPIs dinâmicos conforme os filtros de cobrança
   const kpis = useMemo(() => {
-    const scope = filteredCharges.filter((c) => c.status !== "cancelado");
+    const scope = filteredCharges.filter((c) => c.status !== "cancelado" && c.status !== "isento");
     const totalCents = scope.reduce((s, c) => s + c.total_cents, 0);
     const paidCents = scope.reduce((s, c) => s + getPaidCents(c), 0);
     const remainingCents = scope.reduce((s, c) => s + getRemainingCents(c), 0);
@@ -833,7 +854,7 @@ export default function Charges() {
                           {c.status !== "isento" && (
                             <button
                               className="secondary-btn tiny-btn"
-                              onClick={() => setSelectedPayment(c)}
+                              onClick={() => setSelectedPaymentId(c.id)}
                               title="Configurar parcelamento manual, registrar pagamento parcial ou ver histórico"
                             >
                               <CircleDollarSign size={13} /> {remaining > 0 ? "Parcelas" : "Histórico"}
@@ -843,7 +864,7 @@ export default function Charges() {
                             <>
                               <button
                                 className="secondary-btn tiny-btn"
-                                onClick={() => setSelectedPix(c)}
+                                onClick={() => setSelectedPixId(c.id)}
                                 title="Gerar QR Code PIX pelo saldo restante"
                               >
                                 <QrCode size={13} /> PIX
@@ -869,7 +890,15 @@ export default function Charges() {
                           {remaining > 0 && c.status !== "isento" && (
                             <button
                               className="approve"
-                              onClick={() => handleStatus(c.id, "pago")}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `Confirmar quitação total do saldo restante (${brlFromCents(remaining)}) de ${c.participant_name}?`,
+                                  )
+                                ) {
+                                  handleStatus(c.id, "pago");
+                                }
+                              }}
                               title="Quitar saldo restante em 1 clique"
                             >
                               <Check size={13} /> Quitar
@@ -982,7 +1011,7 @@ export default function Charges() {
                             <div className="row-actions">
                               <button
                                 className="secondary-btn tiny-btn"
-                                onClick={() => setSelectedPayment(primaryOpenCharge)}
+                                onClick={() => setSelectedPaymentId(primaryOpenCharge.id)}
                               >
                                 <CircleDollarSign size={13} /> Parcelas
                               </button>
@@ -1025,14 +1054,14 @@ export default function Charges() {
                                       <StatusPill status={c.status} />
                                       <button
                                         className="secondary-btn tiny-btn"
-                                        onClick={() => setSelectedPayment(c)}
+                                        onClick={() => setSelectedPaymentId(c.id)}
                                       >
                                         Lançamentos ({c.payments.length})
                                       </button>
                                       {getRemainingCents(c) > 0 && (
                                         <button
                                           className="secondary-btn tiny-btn"
-                                          onClick={() => setSelectedPix(c)}
+                                          onClick={() => setSelectedPixId(c.id)}
                                         >
                                           <QrCode size={12} /> PIX saldo
                                         </button>
@@ -1166,7 +1195,7 @@ export default function Charges() {
                                     {m.charge && (
                                       <button
                                         className="secondary-btn tiny-btn"
-                                        onClick={() => setSelectedPayment(m.charge!)}
+                                        onClick={() => setSelectedPaymentId(m.charge!.id)}
                                       >
                                         <CircleDollarSign size={12} /> Parcelas
                                       </button>
@@ -1204,17 +1233,17 @@ export default function Charges() {
               : `Anuidade ${selectedPix.reference_year} · ${selectedPix.items.map((i) => i.service_name).join(", ")}`
           }
           amount={getRemainingCents(selectedPix) / 100}
-          txid={`${selectedPix.pix_txid || `ASSINA${selectedPix.reference_year}C${selectedPix.id}`}P${selectedPix.payments.length + 1}`.slice(0, 25)}
+          txid={buildChargePixTxid(selectedPix)}
           description={`Anuidade ${selectedPix.reference_year}`}
           settings={settings}
-          onClose={() => setSelectedPix(null)}
+          onClose={() => setSelectedPixId(null)}
         />
       )}
 
       {selectedPayment && (
         <PaymentModal
           charge={selectedPayment}
-          onClose={() => setSelectedPayment(null)}
+          onClose={() => setSelectedPaymentId(null)}
           onUpdated={reload}
         />
       )}

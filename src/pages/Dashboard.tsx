@@ -4,7 +4,7 @@ import {
   Bell,
   CalendarDays,
   Check,
-  ChevronDown,
+  ChevronRight,
   CircleDollarSign,
   Plus,
   WalletCards,
@@ -15,6 +15,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { listServices } from "../api/services";
 import { listAllRequests } from "../api/requests";
 import { listAllCharges } from "../api/charges";
+import { ApiError } from "../api/client";
 import type { AnnualCharge, Service } from "../types";
 import {
   brl,
@@ -41,20 +42,27 @@ export default function Dashboard() {
   const [services, setServices] = useState<Service[]>([]);
   const [charges, setCharges] = useState<AnnualCharge[]>([]);
   const [pendingRequests, setPendingRequests] = useState(0);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     Promise.all([listServices(), listAllRequests(), listAllCharges()])
       .then(([svcs, reqs, ch]) => {
+        if (cancelled) return;
         setServices(svcs);
         setPendingRequests(reqs.filter((r) => r.status === "solicitado").length);
         setCharges(ch);
+        setError(null);
       })
-      .catch(() => {
-        /* ok */
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof ApiError ? e.message : "Erro ao carregar painel.");
       });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const activeCharges = charges.filter((c) => c.status !== "cancelado");
+  const activeCharges = charges.filter((c) => c.status !== "cancelado" && c.status !== "isento");
   const totalCostAnnual = services.reduce((sum, s) => sum + s.annualValue, 0);
   const activeExpectedRevenue = services.reduce((sum, s) => sum + s.chargeValue * s.participants, 0);
   const totalBilledCents = activeCharges.reduce((sum, c) => sum + c.total_cents, 0);
@@ -92,6 +100,12 @@ export default function Dashboard() {
         </button>
       </div>
 
+      {error && (
+        <div className="login-error" role="alert" style={{ marginBottom: 16 }}>
+          {error}
+        </div>
+      )}
+
       <section className="metric-grid" aria-label="Indicadores financeiros">
         <Metric
           label="Custo anual dos planos"
@@ -99,6 +113,7 @@ export default function Dashboard() {
           detail={`Previsto com ativos: ${brl(activeExpectedRevenue)}`}
           tone="blue"
           icon={CircleDollarSign}
+          onClick={() => navigate("/services")}
         />
         <Metric
           label="Recebido via PIX"
@@ -110,6 +125,7 @@ export default function Dashboard() {
           }
           tone="green"
           icon={Check}
+          onClick={() => navigate("/charges")}
         />
         <Metric
           label="Aguardando PIX"
@@ -121,6 +137,7 @@ export default function Dashboard() {
           }
           tone="yellow"
           icon={WalletCards}
+          onClick={() => navigate("/charges")}
         />
         <Metric
           label="Em atraso"
@@ -128,6 +145,7 @@ export default function Dashboard() {
           detail={overdueCents > 0 ? "Ação necessária" : "Nenhuma cobrança vencida"}
           tone="red"
           icon={AlertCircle}
+          onClick={() => navigate("/charges")}
         />
       </section>
 
@@ -180,7 +198,7 @@ export default function Dashboard() {
                   <p>Confira o comprovante e dê baixa em 1 clique</p>
                 </div>
                 <button onClick={() => navigate("/pix")} aria-label="Ver PIX">
-                  <ChevronDown size={16} />
+                  <ChevronRight size={16} />
                 </button>
               </div>
             )}
@@ -197,7 +215,7 @@ export default function Dashboard() {
                   <p>Aprove ou recuse pedidos de entrada nos grupos</p>
                 </div>
                 <button onClick={() => navigate("/requests")} aria-label="Ver solicitações">
-                  <ChevronDown size={16} />
+                  <ChevronRight size={16} />
                 </button>
               </div>
             )}
@@ -213,7 +231,7 @@ export default function Dashboard() {
                   <p>Renovação em {formatDate(nextRenewal.renewsAt)}</p>
                 </div>
                 <button onClick={() => navigate("/services")} aria-label="Ver serviços">
-                  <ChevronDown size={16} />
+                  <ChevronRight size={16} />
                 </button>
               </div>
             )}

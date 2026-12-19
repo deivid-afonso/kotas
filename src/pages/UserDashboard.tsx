@@ -14,6 +14,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { listServices } from "../api/services";
 import { cancelRequest, listMyRequests, type ServiceRequest } from "../api/requests";
 import { listMyCharges } from "../api/charges";
+import { ApiError } from "../api/client";
 import type { AnnualCharge, Service } from "../types";
 import {
   brl,
@@ -21,6 +22,7 @@ import {
   calcProportionalCents,
   formatDate,
   getRemainingCents,
+  isServicePaidInCharge,
   toCents,
 } from "../utils";
 import { Metric } from "../components/Metric";
@@ -37,8 +39,18 @@ export default function UserDashboard() {
   const [loading, setLoading] = useState(true);
   const [activeModal, setActiveModal] = useState<DetailModalKind>(null);
   const [cancelingId, setCancelingId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
+
+  useEffect(() => {
+    if (!activeModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setActiveModal(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeModal]);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,9 +60,10 @@ export default function UserDashboard() {
         setServices(svcs);
         setRequests(reqs);
         setCharges(ch);
+        setError(null);
       })
-      .catch(() => {
-        /* ok */
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof ApiError ? e.message : "Erro ao carregar seu painel.");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -92,11 +105,14 @@ export default function UserDashboard() {
   );
   const latestCharge = charges[0] ?? null;
 
-  // QA fix #5: só marca um serviço como pago/pendente se ele realmente constar nos itens de uma cobrança
+  // Marca cada serviço com seu status individual (Pago vs Pendente) mesmo em cobranças parciais
   const getServicePaymentStatus = (serviceId: number, isExempt: boolean): string => {
     if (isExempt) return "isento";
+    const svcName = serviceById.get(serviceId)?.name;
     for (const c of charges) {
       if (c.items.some((it) => it.service_id === serviceId)) {
+        if (isServicePaidInCharge(c, serviceId, svcName)) return "pago";
+        if (c.status === "parcial") return "pendente";
         return c.status;
       }
     }
@@ -105,9 +121,12 @@ export default function UserDashboard() {
 
   const handleCancelPending = async (reqId: number) => {
     setCancelingId(reqId);
+    setError(null);
     try {
       await cancelRequest(reqId);
       reload();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Não foi possível cancelar a solicitação.");
     } finally {
       setCancelingId(null);
     }
@@ -135,6 +154,12 @@ export default function UserDashboard() {
           </button>
         )}
       </div>
+
+      {error && (
+        <div className="login-error" role="alert" style={{ marginBottom: 16 }}>
+          {error}
+        </div>
+      )}
 
       <section className="metric-grid" aria-label="Resumo pessoal">
         <Metric

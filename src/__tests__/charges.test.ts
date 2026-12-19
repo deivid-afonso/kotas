@@ -81,5 +81,22 @@ describe("Partial payments lifecycle", () => {
     await updateChargeInstallments(charge.id, 3);
     charges = await listAllCharges();
     expect(charges[0].installment_count).toBe(3);
+
+    // 9. Adding a NEW approved service to an existing partial charge appends it without wiping payments
+    await login("vanessa@test.com", "123456");
+    await createRequest(2, "Amazon Prime");
+    await login("admin@assina.local", "admin123");
+    const updatedReqs = await listAllRequests();
+    const newReq = updatedReqs.find((r) => r.service_id === 2)!;
+    await updateRequestStatus(newReq.id, { status: "aprovado", months_charged: 12, is_exempt: false });
+
+    const beforeTotal = charges[0].total_cents;
+    const appendRes = await generateAnnualCharges(2026, "2026-12-30");
+    expect(appendRes.updated).toBe(1);
+    charges = await listAllCharges();
+    expect(charges[0].items).toHaveLength(2);
+    expect(charges[0].total_cents).toBeGreaterThan(beforeTotal);
+    expect(getPaidCents(charges[0])).toBe(10000);
+    expect(charges[0].status).toBe("parcial");
   });
 });

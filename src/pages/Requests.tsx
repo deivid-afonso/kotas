@@ -2,28 +2,15 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, CircleDollarSign, Gift, Search, Users, X } from "lucide-react";
 import { StatusPill } from "../components/StatusPill";
 import { listAllRequests, updateRequestStatus, type ServiceRequest } from "../api/requests";
-import { generateAnnualCharges, listAllCharges, recordChargePayment } from "../api/charges";
-import { listServices } from "../api/services";
+import { listAllCharges, markServicePaidInCharge } from "../api/charges";
 import { getAppSettings } from "../api/settings";
 import { ApiError } from "../api/client";
-import type { AnnualCharge, Service } from "../types";
-import {
-  brlFromCents,
-  buildServicePaymentTag,
-  calcProportionalCents,
-  getRemainingCents,
-  isServicePaidInCharge,
-  toCents,
-} from "../utils";
-
-function defaultDueDateISO(): string {
-  return new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
-}
+import type { AnnualCharge } from "../types";
+import { brlFromCents, isServicePaidInCharge } from "../utils";
 
 export default function Requests() {
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [charges, setCharges] = useState<AnnualCharge[]>([]);
-  const [services, setServices] = useState<Service[]>([]);
   const [refYear, setRefYear] = useState(() => new Date().getFullYear());
   const [monthsByReq, setMonthsByReq] = useState<Record<number, number>>({});
   const [exemptByReq, setExemptByReq] = useState<Record<number, boolean>>({});
@@ -42,12 +29,11 @@ export default function Requests() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([listAllRequests(), listAllCharges(), listServices(), getAppSettings()])
-      .then(([rows, ch, svcs, settings]) => {
+    Promise.all([listAllRequests(), listAllCharges(), getAppSettings()])
+      .then(([rows, ch, settings]) => {
         if (cancelled) return;
         setRequests(rows);
         setCharges(ch);
-        setServices(svcs);
         setRefYear(settings.reference_year || new Date().getFullYear());
         setError(null);
       })
@@ -64,57 +50,24 @@ export default function Requests() {
 
   const pending = requests.filter((r) => r.status === "solicitado").length;
 
-  const serviceById = new Map(services.map((s) => [s.id, s]));
-
   const findUserCharge = (userId: string) =>
     charges.find((c) => c.user_id === userId && c.reference_year === refYear) ??
     charges.find((c) => c.user_id === userId);
 
-  const markServiceAsPaid = async (req: ServiceRequest, monthsOverride?: number) => {
-    let target = findUserCharge(req.user_id);
-    if (!target || !target.items.some((it) => it.service_id === req.service_id)) {
-      await generateAnnualCharges(refYear, defaultDueDateISO());
-      const updatedCharges = await listAllCharges();
-      target =
-        updatedCharges.find((c) => c.user_id === req.user_id && c.reference_year === refYear) ??
-        updatedCharges.find((c) => c.user_id === req.user_id);
-    }
-    if (!target) {
-      throw new ApiError(400, "Não foi possível localizar a cobrança deste participante.");
-    }
-    if (isServicePaidInCharge(target, req.service_id, req.service_name)) {
-      setFeedback(`${req.service_name} de ${req.user_name ?? target.participant_name} já consta como Pago.`);
+  const markServiceAsPaid = async (req: ServiceRequest) => {
+    const res = await markServicePaidInCharge({
+      userId: req.user_id,
+      serviceId: req.service_id,
+      serviceName: req.service_name,
+      referenceYear: refYear,
+    });
+    if (res.alreadyPaid) {
+      setFeedback(`${req.service_name} de ${req.user_name ?? res.participantName} já consta como Pago.`);
       return;
     }
-
-    const item = target.items.find((it) => it.service_id === req.service_id);
-    const svc = serviceById.get(req.service_id);
-    const months = monthsOverride ?? req.months_charged ?? 12;
-    const serviceCents = item
-      ? item.base_cents + item.adjustment_cents
-      : svc
-        ? calcProportionalCents(req.custom_charge_cents ?? toCents(svc.chargeValue), months)
-        : 0;
-
-    const remaining = getRemainingCents(target);
-    const amountToPay = Math.min(serviceCents, remaining);
-    if (amountToPay <= 0) {
-      throw new ApiError(
-        400,
-        "Não há saldo restante ou valor válido para lançar o pagamento deste serviço.",
-      );
-    }
-
-    await recordChargePayment(target.id, {
-      amount_cents: amountToPay,
-      method: "pix",
-      note: buildServicePaymentTag(req.service_id, req.service_name),
-    });
-
-    const fullySettled = amountToPay >= remaining;
     setFeedback(
-      `${req.service_name} (${brlFromCents(amountToPay)}) de ${req.user_name ?? target.participant_name} marcado como Pago!${
-        fullySettled ? " Anuidade quitada." : " Demais serviços continuam pendentes (cobrança parcial)."
+      `${req.service_name} (${brlFromCents(res.amountCents)}) de ${req.user_name ?? res.participantName} marcado como Pago!${
+        res.fullySettled ? " Anuidade quitada." : " Demais serviços continuam pendentes (cobrança parcial)."
       }`,
     );
   };
@@ -133,8 +86,23 @@ export default function Requests() {
         is_exempt: isExempt,
       });
       if (markPaid) {
-        await markServiceAsPaid(req, months);
+        await markServiceAsPaid(req);
       }
+      setMonthsByReq((prev) => {
+        const next = { ...prev };
+        delete next[req.id];
+        return next;
+      });
+      setExemptByReq((prev) => {
+        const next = { ...prev };
+        delete next[req.id];
+        return next;
+      });
+      setPaidByReq((prev) => {
+        const next = { ...prev };
+        delete next[req.id];
+        return next;
+      });
       reload();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Erro ao aprovar.");

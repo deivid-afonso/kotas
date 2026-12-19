@@ -5,24 +5,23 @@ import {
   CircleDollarSign,
   Clock,
   History,
+  MessageCircle,
+  QrCode,
   Trash2,
   WalletCards,
   X,
 } from "lucide-react";
-import {
-  deleteChargePayment,
-  generateAnnualCharges,
-  listAllCharges,
-  recordChargePayment,
-} from "../api/charges";
+import { deleteChargePayment, markServicePaidInCharge } from "../api/charges";
 import { ApiError } from "../api/client";
 import type { ServiceRequest } from "../api/requests";
 import type { RegisteredUser } from "../api/users";
-import type { AnnualCharge, Service } from "../types";
+import { generatePixBrCode } from "../lib/pix";
+import type { AnnualCharge, AppSettings, Service } from "../types";
 import {
   brlFromCents,
+  buildChargePixTxid,
   buildInstallmentSchedule,
-  buildServicePaymentTag,
+  buildWhatsAppUrl,
   calcProportionalCents,
   formatDate,
   getPaidCents,
@@ -33,19 +32,17 @@ import {
 } from "../utils";
 import { StatusPill } from "./StatusPill";
 
-function defaultDueDateISO(): string {
-  return new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
-}
-
 interface ParticipantDetailModalProps {
   user: RegisteredUser;
   requests: ServiceRequest[];
   services: Service[];
   charges: AnnualCharge[];
+  settings: AppSettings;
   refYear: number;
   onClose: () => void;
   onUpdated: () => void;
   onOpenPaymentModal: (charge: AnnualCharge) => void;
+  onOpenPixModal: (charge: AnnualCharge) => void;
 }
 
 export function ParticipantDetailModal({
@@ -53,10 +50,12 @@ export function ParticipantDetailModal({
   requests,
   services,
   charges,
+  settings,
   refYear,
   onClose,
   onUpdated,
   onOpenPaymentModal,
+  onOpenPixModal,
 }: ParticipantDetailModalProps) {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -120,43 +119,77 @@ export function ParticipantDetailModal({
   const paidServicesCount = serviceRows.filter((s) => s.rowStatus === "pago").length;
   const pendingServicesCount = serviceRows.filter((s) => s.rowStatus === "pendente").length;
 
-  const handleMarkServicePaid = async (req: ServiceRequest, amountCents: number) => {
+  const handleMarkServicePaid = async (req: ServiceRequest) => {
     setBusyKey(`svc-${req.id}`);
     setError(null);
     setFeedback(null);
     try {
-      let target: AnnualCharge | undefined = activeCharge;
-      if (!target || !target.items.some((it) => it.service_id === req.service_id)) {
-        await generateAnnualCharges(refYear, defaultDueDateISO());
-        const updatedCharges = await listAllCharges();
-        target =
-          updatedCharges.find((c) => c.user_id === user.id && c.reference_year === refYear) ??
-          updatedCharges.find((c) => c.user_id === user.id);
-      }
-      if (!target) {
-        throw new ApiError(400, "Não foi possível gerar ou localizar a cobrança deste participante.");
-      }
-
-      const remaining = getRemainingCents(target);
-      const amountToPay = Math.min(amountCents, remaining);
-      if (amountToPay <= 0) {
-        throw new ApiError(400, "Não há saldo restante para lançar este serviço.");
-      }
-
-      await recordChargePayment(target.id, {
-        amount_cents: amountToPay,
-        method: "pix",
-        note: buildServicePaymentTag(req.service_id, req.service_name),
+      const res = await markServicePaidInCharge({
+        userId: user.id,
+        serviceId: req.service_id,
+        serviceName: req.service_name,
+        referenceYear: refYear,
       });
-
       setFeedback(
-        `${req.service_name} (${brlFromCents(amountToPay)}) marcado como Pago! Os demais serviços permanecem com seu status individual.`,
+        res.alreadyPaid
+          ? `${req.service_name} já consta como Pago.`
+          : `${req.service_name} (${brlFromCents(res.amountCents)}) marcado como Pago! Os demais serviços permanecem com seu status individual.`,
       );
       onUpdated();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Erro ao marcar serviço como pago.");
     } finally {
       setBusyKey(null);
+    }
+  };
+
+  const handleWhatsApp = async () => {
+    if (!activeCharge || remainingCents <= 0) return;
+    const nextInst = schedule.find((i) => i.remaining_cents > 0) ?? null;
+    const pixAmountCents = nextInst ? nextInst.remaining_cents : remainingCents;
+    const txid = buildChargePixTxid(activeCharge);
+    const pixCode = settings.pix_key
+      ? generatePixBrCode({
+          pixKey: settings.pix_key,
+          keyType: settings.pix_key_type,
+          receiverName: settings.pix_receiver_name,
+          receiverCity: settings.pix_receiver_city,
+          amount: pixAmountCents / 100,
+          txid,
+          description: nextInst
+            ? `Parcela ${nextInst.number}/${nextInst.total} ${activeCharge.reference_year}`
+            : `Anuidade ${activeCharge.reference_year}`,
+        })
+      : "";
+    const pendingNames = serviceRows
+      .filter((s) => s.rowStatus === "pendente")
+      .map((s) => s.req.service_name)
+      .join(", ");
+    const lines = [
+      `Olá ${user.name.split(" ")[0]}! Tudo bem?`,
+      `Passando o resumo da sua anuidade ${activeCharge.reference_year} no Assina${pendingNames ? ` (pendente: ${pendingNames})` : ""}:`,
+      paidCents > 0
+        ? `• Total: ${brlFromCents(activeCharge.total_cents)} | Já pago: ${brlFromCents(paidCents)} | *Saldo restante: ${brlFromCents(remainingCents)}*`
+        : `• *Valor anual: ${brlFromCents(remainingCents)}*`,
+      nextInst
+        ? `• *Parcelamento (${nextInst.total}x):* Próxima parcela ${nextInst.number}ª/${nextInst.total}ª de *${brlFromCents(nextInst.remaining_cents)}* (venc. ${formatDate(nextInst.due_date)})`
+        : `• Vencimento: ${formatDate(activeCharge.due_date)}`,
+    ];
+    if (pixCode) lines.push("", "PIX Copia e Cola (valor exato):", pixCode);
+    if (settings.pix_link && /^https?:\/\//i.test(settings.pix_link.trim())) {
+      lines.push("", `Link PIX: ${settings.pix_link.trim()}`);
+    }
+    const msg = lines.join("\n");
+    const url = buildWhatsAppUrl(user.phone, msg);
+    if (url) {
+      window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(msg);
+      setFeedback(`Mensagem de cobrança de ${user.name} copiada (sem WhatsApp cadastrado).`);
+    } catch {
+      setError("Não foi possível copiar a mensagem automaticamente.");
     }
   };
 
@@ -311,7 +344,7 @@ export function ParticipantDetailModal({
                       <button
                         type="button"
                         className="approve"
-                        onClick={() => handleMarkServicePaid(req, amountCents)}
+                        onClick={() => handleMarkServicePaid(req)}
                         disabled={busyKey === `svc-${req.id}`}
                         title={`Marcar somente ${req.service_name} como pago`}
                       >
@@ -390,16 +423,35 @@ export function ParticipantDetailModal({
           </div>
         )}
 
-        <div className="modal-footer">
+        <div className="modal-footer" style={{ flexWrap: "wrap", gap: 8 }}>
           {activeCharge && (
-            <button
-              type="button"
-              className="secondary-btn"
-              onClick={() => onOpenPaymentModal(activeCharge)}
-              style={{ marginRight: "auto" }}
-            >
-              <CircleDollarSign size={14} /> Parcelas / Pagamento manual
-            </button>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginRight: "auto" }}>
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => onOpenPaymentModal(activeCharge)}
+              >
+                <CircleDollarSign size={14} /> Parcelas / Baixa
+              </button>
+              {remainingCents > 0 && (
+                <>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => onOpenPixModal(activeCharge)}
+                  >
+                    <QrCode size={14} /> QR PIX
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={handleWhatsApp}
+                  >
+                    <MessageCircle size={14} /> WhatsApp
+                  </button>
+                </>
+              )}
+            </div>
           )}
           <button type="button" className="secondary-btn" onClick={onClose}>
             Fechar
