@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import type { RequestStatus, ServiceRequest } from "../types";
+import { resolveMyProfileId } from "./auth";
 import { ApiError } from "./client";
 import { loadDemoState, saveDemoState } from "./demoStore";
 
@@ -14,8 +15,7 @@ interface RequestDecisionPatch {
 
 export async function createRequest(serviceId: number, serviceName: string): Promise<ServiceRequest> {
   if (isSupabaseConfigured && supabase) {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const userId = sessionData.session?.user?.id;
+    const userId = await resolveMyProfileId();
     if (!userId) throw new ApiError(401, "Faça login para solicitar participação.");
 
     const { data, error } = await supabase
@@ -71,8 +71,7 @@ export async function createRequest(serviceId: number, serviceName: string): Pro
 
 export async function listMyRequests(): Promise<ServiceRequest[]> {
   if (isSupabaseConfigured && supabase) {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const userId = sessionData.session?.user?.id;
+    const userId = await resolveMyProfileId();
     if (!userId) return [];
 
     const { data, error } = await supabase
@@ -157,6 +156,122 @@ export async function updateRequestStatus(
   if (typeof patch.is_exempt === "boolean") req.is_exempt = patch.is_exempt;
   if (typeof patch.months_charged === "number") req.months_charged = patch.months_charged;
   if (patch.custom_charge_cents !== undefined) req.custom_charge_cents = patch.custom_charge_cents;
+  saveDemoState(state);
+}
+
+export interface AdminAssignInput {
+  userId: string;
+  serviceId: number;
+  serviceName: string;
+  monthsCharged?: number;
+  isExempt?: boolean;
+}
+
+/**
+ * Permite ao admin alocar manualmente qualquer participante (cadastrado ou manual)
+ * diretamente como aprovado em um grupo específico (mesmo em grupos fechados).
+ */
+export async function adminAssignToGroup(input: AdminAssignInput): Promise<ServiceRequest> {
+  const months = Math.max(1, Math.min(12, Math.round(input.monthsCharged ?? 12)));
+  const isExempt = Boolean(input.isExempt);
+
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase
+      .from("service_requests")
+      .upsert(
+        {
+          user_id: input.userId,
+          service_id: input.serviceId,
+          service_name: input.serviceName,
+          status: "aprovado",
+          is_exempt: isExempt,
+          months_charged: months,
+          decided_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id,service_id" },
+      )
+      .select("*")
+      .single();
+
+    if (error || !data) {
+      throw new ApiError(400, error?.message ?? "Erro ao alocar participante no grupo.");
+    }
+    return data as ServiceRequest;
+  }
+
+  const state = loadDemoState();
+  const user = state.users.find((u) => u.id === input.userId);
+  const existing = state.requests.find(
+    (r) => r.user_id === input.userId && r.service_id === input.serviceId,
+  );
+  if (existing) {
+    existing.status = "aprovado";
+    existing.service_name = input.serviceName;
+    existing.months_charged = months;
+    existing.is_exempt = isExempt;
+    existing.decided_at = new Date().toISOString();
+    saveDemoState(state);
+    return { ...existing };
+  }
+
+  const created: ServiceRequest = {
+    id: state.nextRequestId++,
+    user_id: input.userId,
+    service_id: input.serviceId,
+    service_name: input.serviceName,
+    status: "aprovado",
+    is_exempt: isExempt,
+    months_charged: months,
+    custom_charge_cents: null,
+    created_at: new Date().toISOString(),
+    decided_at: new Date().toISOString(),
+    user_name: user?.name ?? "Participante",
+    user_email: user?.email ?? "",
+  };
+  state.requests.unshift(created);
+  saveDemoState(state);
+  return { ...created };
+}
+
+/**
+ * Move um participante de um grupo para outro (ex.: Netflix Grupo 1 -> Netflix Grupo 2).
+ */
+export async function adminMoveGroup(
+  requestId: number,
+  newServiceId: number,
+  newServiceName: string,
+): Promise<void> {
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase
+      .from("service_requests")
+      .update({
+        service_id: newServiceId,
+        service_name: newServiceName,
+        decided_at: new Date().toISOString(),
+      })
+      .eq("id", requestId);
+
+    if (error) {
+      if (error.code === "23505") {
+        throw new ApiError(400, "Este participante já está alocado no grupo de destino.");
+      }
+      throw new ApiError(400, error.message);
+    }
+    return;
+  }
+
+  const state = loadDemoState();
+  const req = state.requests.find((r) => r.id === requestId);
+  if (!req) throw new ApiError(404, "Vínculo não encontrado.");
+  const duplicate = state.requests.find(
+    (r) => r.id !== requestId && r.user_id === req.user_id && r.service_id === newServiceId,
+  );
+  if (duplicate) {
+    throw new ApiError(400, "Este participante já está alocado no grupo de destino.");
+  }
+  req.service_id = newServiceId;
+  req.service_name = newServiceName;
+  req.decided_at = new Date().toISOString();
   saveDemoState(state);
 }
 

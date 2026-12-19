@@ -7,26 +7,64 @@ export type AuthUser = UserProfile;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+export async function resolveMyProfileId(): Promise<string | null> {
+  if (!isSupabaseConfigured || !supabase) return loadDemoState().currentUserId;
+  const { data: sessionData } = await supabase.auth.getSession();
+  const authUid = sessionData.session?.user?.id;
+  if (!authUid) return null;
+
+  const byAuth = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("auth_user_id", authUid)
+    .maybeSingle();
+  if (!byAuth.error && byAuth.data?.id) {
+    return String(byAuth.data.id);
+  }
+
+  const byId = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("id", authUid)
+    .maybeSingle();
+  if (!byId.error && byId.data?.id) {
+    return String(byId.data.id);
+  }
+  return authUid;
+}
+
 async function fetchSupabaseProfile(userId: string): Promise<AuthUser | null> {
   if (!supabase) return null;
-  const { data, error } = await supabase
+  const byAuth = await supabase
     .from("profiles")
-    .select("id, name, email, phone, role, created_at")
-    .eq("id", userId)
+    .select("id, name, email, phone, role, is_registered, created_at")
+    .eq("auth_user_id", userId)
     .maybeSingle();
 
-  if (error) {
-    console.error("[Assina] Erro ao ler public.profiles:", error.message);
-    return null;
+  let data: Record<string, unknown> | null = !byAuth.error ? (byAuth.data as Record<string, unknown> | null) : null;
+
+  if (!data) {
+    const byId = await supabase
+      .from("profiles")
+      .select("id, name, email, phone, role, created_at")
+      .eq("id", userId)
+      .maybeSingle();
+    if (byId.error) {
+      console.error("[Assina] Erro ao ler public.profiles:", byId.error.message);
+      return null;
+    }
+    data = byId.data as Record<string, unknown> | null;
   }
+
   if (!data) return null;
   return {
-    id: data.id,
-    name: data.name,
-    email: data.email,
-    phone: data.phone ?? "",
+    id: String(data.id),
+    name: String(data.name),
+    email: String(data.email ?? ""),
+    phone: String(data.phone ?? ""),
     role: data.role === "admin" ? "admin" : "user",
-    created_at: data.created_at,
+    is_registered: data.is_registered !== undefined ? Boolean(data.is_registered) : true,
+    created_at: data.created_at ? String(data.created_at) : undefined,
   };
 }
 

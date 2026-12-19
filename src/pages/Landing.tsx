@@ -109,7 +109,18 @@ export default function Landing({ onGoLogin, onGoRegister }: LandingProps) {
     let cancelled = false;
     listPublicServices()
       .then((rows) => {
-        if (!cancelled && rows.length > 0) setServices(rows);
+        if (!cancelled && rows.length > 0) {
+          // Deduplica por nome do serviço na vitrine pública (priorizando grupos abertos)
+          const byName = new Map<string, Service>();
+          for (const row of rows) {
+            const key = row.name.trim().toLowerCase();
+            const existing = byName.get(key);
+            if (!existing || (existing.isOpen === false && row.isOpen !== false)) {
+              byName.set(key, row);
+            }
+          }
+          setServices(Array.from(byName.values()));
+        }
       })
       .catch(() => {
         /* fallback já carregado com DEFAULT_SERVICES */

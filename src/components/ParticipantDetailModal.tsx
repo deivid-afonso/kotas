@@ -6,6 +6,7 @@ import {
   Clock,
   History,
   MessageCircle,
+  Plus,
   QrCode,
   Trash2,
   WalletCards,
@@ -13,7 +14,7 @@ import {
 } from "lucide-react";
 import { deleteChargePayment, markServicePaidInCharge } from "../api/charges";
 import { ApiError } from "../api/client";
-import type { ServiceRequest } from "../api/requests";
+import { adminAssignToGroup, adminMoveGroup, updateRequestStatus, type ServiceRequest } from "../api/requests";
 import type { RegisteredUser } from "../api/users";
 import { generatePixBrCode } from "../lib/pix";
 import type { AnnualCharge, AppSettings, Service } from "../types";
@@ -24,6 +25,7 @@ import {
   buildWhatsAppUrl,
   calcProportionalCents,
   formatDate,
+  formatServiceDisplayName,
   getPaidCents,
   getPaymentProgressPct,
   getRemainingCents,
@@ -58,6 +60,7 @@ export function ParticipantDetailModal({
   onOpenPixModal,
 }: ParticipantDetailModalProps) {
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [assignServiceId, setAssignServiceId] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -118,6 +121,69 @@ export function ParticipantDetailModal({
 
   const paidServicesCount = serviceRows.filter((s) => s.rowStatus === "pago").length;
   const pendingServicesCount = serviceRows.filter((s) => s.rowStatus === "pendente").length;
+
+  const approvedServiceIds = new Set(approvedReqs.map((r) => r.service_id));
+  const assignableServices = services.filter((s) => !approvedServiceIds.has(s.id));
+
+  const handleAssignToGroup = async () => {
+    const svcId = Number(assignServiceId);
+    const svc = services.find((s) => s.id === svcId);
+    if (!svc) return;
+    const displayName = formatServiceDisplayName(svc, services);
+    setBusyKey("assign-group");
+    setError(null);
+    setFeedback(null);
+    try {
+      await adminAssignToGroup({
+        userId: user.id,
+        serviceId: svc.id,
+        serviceName: displayName,
+        monthsCharged: 12,
+        isExempt: false,
+      });
+      setAssignServiceId("");
+      setFeedback(`${user.name} alocado(a) em ${displayName}!`);
+      onUpdated();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Erro ao alocar no grupo.");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleMoveGroup = async (req: ServiceRequest, targetServiceId: number) => {
+    const targetSvc = services.find((s) => s.id === targetServiceId);
+    if (!targetSvc) return;
+    const targetName = formatServiceDisplayName(targetSvc, services);
+    setBusyKey(`move-${req.id}`);
+    setError(null);
+    setFeedback(null);
+    try {
+      await adminMoveGroup(req.id, targetSvc.id, targetName);
+      setFeedback(`${user.name} movido(a) para ${targetName}.`);
+      onUpdated();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Erro ao mover de grupo.");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleRemoveFromGroup = async (req: ServiceRequest, label: string) => {
+    if (!window.confirm(`Remover ${user.name} do grupo "${label}"?`)) return;
+    setBusyKey(`rem-${req.id}`);
+    setError(null);
+    setFeedback(null);
+    try {
+      await updateRequestStatus(req.id, { status: "recusado" });
+      setFeedback(`${user.name} removido(a) de ${label}.`);
+      onUpdated();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Erro ao remover do grupo.");
+    } finally {
+      setBusyKey(null);
+    }
+  };
 
   const handleMarkServicePaid = async (req: ServiceRequest) => {
     setBusyKey(`svc-${req.id}`);
@@ -314,8 +380,19 @@ export function ParticipantDetailModal({
               Nenhum serviço aprovado para este participante.
             </p>
           ) : (
-            <div className="charge-items-list">
-              {serviceRows.map(({ req, color, amountCents, rowStatus }) => (
+          <div className="charge-items-list">
+              {serviceRows.map(({ req, color, amountCents, rowStatus }) => {
+                const svc = serviceById.get(req.service_id);
+                const label = svc ? formatServiceDisplayName(svc, services) : req.service_name;
+                const siblingGroups = svc
+                  ? services.filter(
+                      (s) =>
+                        s.id !== svc.id &&
+                        s.name.trim().toLowerCase() === svc.name.trim().toLowerCase(),
+                    )
+                  : [];
+
+                return (
                 <div className="charge-item-row" key={req.id} style={{ alignItems: "center" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <span
@@ -328,7 +405,7 @@ export function ParticipantDetailModal({
                       }}
                     />
                     <div>
-                      <strong style={{ fontSize: 13 }}>{req.service_name}</strong>
+                      <strong style={{ fontSize: 13 }}>{label}</strong>
                       <small className="muted" style={{ display: "block" }}>
                         {req.is_exempt
                           ? "Isento (R$ 0)"
@@ -338,7 +415,7 @@ export function ParticipantDetailModal({
                       </small>
                     </div>
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <StatusPill status={rowStatus} />
                     {rowStatus === "pendente" && amountCents > 0 && remainingCents > 0 && (
                       <button
@@ -346,15 +423,73 @@ export function ParticipantDetailModal({
                         className="approve"
                         onClick={() => handleMarkServicePaid(req)}
                         disabled={busyKey === `svc-${req.id}`}
-                        title={`Marcar somente ${req.service_name} como pago`}
+                        title={`Marcar somente ${label} como pago`}
                       >
                         <CircleDollarSign size={12} />{" "}
                         {busyKey === `svc-${req.id}` ? "..." : "Marcar pago"}
                       </button>
                     )}
+                    {siblingGroups.length > 0 && (
+                      <select
+                        aria-label={`Mover ${label} para outro grupo`}
+                        defaultValue=""
+                        disabled={busyKey === `move-${req.id}`}
+                        onChange={(e) => {
+                          const nextId = Number(e.target.value);
+                          if (nextId) handleMoveGroup(req, nextId);
+                          e.target.value = "";
+                        }}
+                        style={{ width: "auto", fontSize: 11, padding: "4px 8px" }}
+                      >
+                        <option value="">Mover...</option>
+                        {siblingGroups.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            → {formatServiceDisplayName(g, services)}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <button
+                      type="button"
+                      className="more-btn danger"
+                      onClick={() => handleRemoveFromGroup(req, label)}
+                      disabled={busyKey === `rem-${req.id}`}
+                      title={`Remover de ${label}`}
+                      aria-label={`Remover de ${label}`}
+                    >
+                      <Trash2 size={13} />
+                    </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
+            </div>
+          )}
+
+          {assignableServices.length > 0 && (
+            <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap", alignItems: "center" }}>
+              <select
+                aria-label="Adicionar participante a um grupo"
+                value={assignServiceId}
+                onChange={(e) => setAssignServiceId(e.target.value)}
+                style={{ flex: "1 1 220px" }}
+              >
+                <option value="">+ Alocar em outro grupo...</option>
+                {assignableServices.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {formatServiceDisplayName(s, services)}
+                    {s.isOpen === false ? " (Fechado)" : ""}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="secondary-btn tiny-btn"
+                onClick={handleAssignToGroup}
+                disabled={!assignServiceId || busyKey === "assign-group"}
+              >
+                <Plus size={12} /> {busyKey === "assign-group" ? "Alocando..." : "Adicionar"}
+              </button>
             </div>
           )}
         </div>

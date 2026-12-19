@@ -21,6 +21,7 @@ import {
   brlFromCents,
   calcProportionalCents,
   formatDate,
+  formatServiceDisplayName,
   getRemainingCents,
   isServicePaidInCharge,
   toCents,
@@ -241,7 +242,7 @@ export default function UserDashboard() {
                     {svc.name[0]}
                   </div>
                   <div style={{ minWidth: 0 }}>
-                    <strong>{svc.name}</strong>
+                    <strong>{formatServiceDisplayName(svc, services)}</strong>
                     <small>
                       {svc.plan}
                       {req.is_exempt

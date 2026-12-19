@@ -21,6 +21,7 @@ export interface UserProfile {
   email: string;
   phone?: string;
   role: Role;
+  is_registered?: boolean;
   created_at?: string;
 }
 
@@ -38,6 +39,9 @@ export interface Service {
   color: string;
   notes: string;
   active?: boolean;
+  groupNumber?: number;
+  groupLabel?: string;
+  isOpen?: boolean;
 }
 
 export interface ServiceInput {
@@ -51,6 +55,9 @@ export interface ServiceInput {
   seats: number;
   color: string;
   notes: string;
+  groupNumber?: number;
+  groupLabel?: string;
+  isOpen?: boolean;
 }
 
 export interface ServiceRequest {

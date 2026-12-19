@@ -8,7 +8,15 @@ import {
   updateChargeInstallments,
 } from "../api/charges";
 import { resetDemoState } from "../api/demoStore";
-import { createRequest, listAllRequests, updateRequestStatus } from "../api/requests";
+import {
+  adminAssignToGroup,
+  adminMoveGroup,
+  createRequest,
+  listAllRequests,
+  updateRequestStatus,
+} from "../api/requests";
+import { cloneServiceGroup, listServices, toggleServiceOpen } from "../api/services";
+import { createManualParticipant, listUsers } from "../api/users";
 import { getPaidCents, getPaymentProgressPct, getRemainingCents } from "../utils";
 
 beforeEach(() => {
@@ -98,5 +106,35 @@ describe("Partial payments lifecycle", () => {
     expect(charges[0].total_cents).toBeGreaterThan(beforeTotal);
     expect(getPaidCents(charges[0])).toBe(10000);
     expect(charges[0].status).toBe("parcial");
+  });
+
+  it("supports multiple service groups, closing/opening groups, manual participants, and moving between groups", async () => {
+    await login("admin@assina.local", "admin123");
+
+    const initialSvcs = await listServices();
+    const netflix1 = initialSvcs.find((s) => s.name === "Netflix")!;
+    await toggleServiceOpen(netflix1.id, false);
+    const netflix2 = await cloneServiceGroup(netflix1, initialSvcs);
+    expect(netflix2.groupNumber).toBe(2);
+    expect(netflix2.groupLabel).toBe("Grupo 2");
+    expect(netflix2.isOpen).toBe(true);
+
+    const manual = await createManualParticipant({ name: "Amigo Antigo", phone: "11988887777" });
+    expect(manual.is_registered).toBe(false);
+    const allUsers = await listUsers();
+    expect(allUsers.some((u) => u.id === manual.id && u.is_registered === false)).toBe(true);
+
+    const assigned = await adminAssignToGroup({
+      userId: manual.id,
+      serviceId: netflix1.id,
+      serviceName: "Netflix · Grupo 1",
+    });
+    expect(assigned.status).toBe("aprovado");
+
+    await adminMoveGroup(assigned.id, netflix2.id, "Netflix · Grupo 2");
+    const reqsAfterMove = await listAllRequests();
+    const moved = reqsAfterMove.find((r) => r.id === assigned.id)!;
+    expect(moved.service_id).toBe(netflix2.id);
+    expect(moved.service_name).toBe("Netflix · Grupo 2");
   });
 });

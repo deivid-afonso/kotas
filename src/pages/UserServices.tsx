@@ -5,7 +5,14 @@ import { listServices } from "../api/services";
 import { cancelRequest, createRequest, listMyRequests, type ServiceRequest } from "../api/requests";
 import { ApiError } from "../api/client";
 import type { Service } from "../types";
-import { brl, brlFromCents, calcProportionalCents, formatDate, toCents } from "../utils";
+import {
+  brl,
+  brlFromCents,
+  calcProportionalCents,
+  formatDate,
+  formatServiceDisplayName,
+  toCents,
+} from "../utils";
 
 export default function UserServices() {
   const navigate = useNavigate();
@@ -101,12 +108,20 @@ export default function UserServices() {
   }, [services, requests]);
 
   const filtered = useMemo(() => {
-    return services.filter(
-      (s) =>
-        s.name.toLowerCase().includes(query.toLowerCase()) ||
-        s.plan.toLowerCase().includes(query.toLowerCase()),
-    );
-  }, [services, query]);
+    const reqBySvc = new Map(requests.map((r) => [r.service_id, r]));
+    return services.filter((s) => {
+      const myReq = reqBySvc.get(s.id);
+      const isParticipantOrPending =
+        myReq && (myReq.status === "aprovado" || myReq.status === "solicitado");
+      // Grupos fechados aparecem apenas para quem já participa (ou tem pedido pendente) neles
+      if (s.isOpen === false && !isParticipantOrPending) return false;
+
+      const display = formatServiceDisplayName(s, services).toLowerCase();
+      const q = query.trim().toLowerCase();
+      if (!q) return true;
+      return display.includes(q) || s.plan.toLowerCase().includes(q);
+    });
+  }, [services, requests, query]);
 
   return (
     <>
@@ -172,6 +187,7 @@ export default function UserServices() {
       <div className={`services-grid ${selectionSummary.totalCount > 0 ? "has-floating-bar" : ""}`}>
         {filtered.map((s) => {
           const req = getStatus(s.id);
+          const displayName = formatServiceDisplayName(s, services);
           return (
             <div className="panel service-card kotas-card" key={s.id}>
               <div className="service-card-header">
@@ -179,8 +195,11 @@ export default function UserServices() {
                   {s.name[0]}
                 </div>
                 <div style={{ flex: 1 }}>
-                  <strong style={{ fontSize: 15, display: "block" }}>{s.name}</strong>
-                  <small className="muted">{s.plan}</small>
+                  <strong style={{ fontSize: 15, display: "block" }}>{displayName}</strong>
+                  <small className="muted">
+                    {s.plan}
+                    {s.isOpen === false ? " · Grupo fechado" : ""}
+                  </small>
                 </div>
               </div>
 

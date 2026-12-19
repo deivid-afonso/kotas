@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronRight, Search, Users } from "lucide-react";
+import { Check, ChevronRight, Search, UserPlus, Users } from "lucide-react";
 import { listUsers, type RegisteredUser } from "../api/users";
 import { listAllRequests, type ServiceRequest } from "../api/requests";
 import { listServices } from "../api/services";
@@ -12,6 +12,7 @@ import {
   brlFromCents,
   buildChargePixTxid,
   calcProportionalCents,
+  formatServiceDisplayName,
   getPaidCents,
   getRemainingCents,
   isServicePaidInCharge,
@@ -21,6 +22,7 @@ import { StatusPill } from "../components/StatusPill";
 import { ParticipantDetailModal } from "../components/ParticipantDetailModal";
 import { PaymentModal } from "../components/PaymentModal";
 import { PixQrModal } from "../components/PixQrModal";
+import { AddManualParticipantModal } from "../components/AddManualParticipantModal";
 
 export default function Participants() {
   const [query, setQuery] = useState("");
@@ -34,6 +36,8 @@ export default function Participants() {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [paymentModalChargeId, setPaymentModalChargeId] = useState<number | null>(null);
   const [pixModalChargeId, setPixModalChargeId] = useState<number | null>(null);
+  const [showAddManual, setShowAddManual] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -94,9 +98,14 @@ export default function Participants() {
             Clique em qualquer participante para conferir serviços ativos, pagos, pendentes e histórico.
           </p>
         </div>
-        <span className="info-chip">
-          <Users size={15} /> {users.length} cadastrado{users.length !== 1 ? "s" : ""}
-        </span>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <span className="info-chip">
+            <Users size={15} /> {users.length} cadastrado{users.length !== 1 ? "s" : ""}
+          </span>
+          <button className="primary-btn" onClick={() => setShowAddManual(true)}>
+            <UserPlus size={16} /> Adicionar participante
+          </button>
+        </div>
       </div>
       <div className="toolbar">
         <div className="search">
@@ -132,6 +141,11 @@ export default function Participants() {
       {error && (
         <div className="login-error" role="alert" style={{ marginBottom: 16 }}>
           {error}
+        </div>
+      )}
+      {feedback && (
+        <div className="success-banner" role="status" style={{ marginBottom: 16 }}>
+          <Check size={15} /> {feedback}
         </div>
       )}
       <div className="panel table-wrap">
@@ -199,13 +213,14 @@ export default function Participants() {
                         <div>
                           <strong>
                             {u.name} {u.role === "admin" && <small className="margin-badge">Admin</small>}
+                            {u.is_registered === false && <small className="margin-badge">Manual</small>}
                           </strong>
                         </div>
                       </div>
                     </td>
                     <td>
                       <span className="contact">
-                        {u.email}
+                        {u.email || (u.is_registered === false ? "Sem e-mail (pré-plataforma)" : "—")}
                         {u.phone ? ` · ${u.phone}` : ""}
                       </span>
                     </td>
@@ -222,7 +237,7 @@ export default function Participants() {
                               isServicePaidInCharge(latestCharge, r.service_id, r.service_name);
                             return (
                               <span key={r.id} style={{ borderColor: svc?.color ?? "#999" }}>
-                                {r.service_name}
+                                {svc ? formatServiceDisplayName(svc, services) : r.service_name}
                                 {r.is_exempt ? " (Isento)" : ""}
                                 {isPaid ? " · Pago" : ""}
                                 {r.status === "solicitado" && " ⏳"}
@@ -307,6 +322,17 @@ export default function Participants() {
           description={`Anuidade ${pixModalCharge.reference_year}`}
           settings={settings}
           onClose={() => setPixModalChargeId(null)}
+        />
+      )}
+      {showAddManual && (
+        <AddManualParticipantModal
+          services={services}
+          refYear={refYear}
+          onClose={() => setShowAddManual(false)}
+          onSaved={(msg) => {
+            setFeedback(msg);
+            reload();
+          }}
         />
       )}
     </>

@@ -7,6 +7,7 @@ import {
   calcAnnualShare,
   calcProportionalCents,
   formatDate,
+  formatServiceDisplayName,
   isServicePaidInCharge,
 } from "../utils";
 
@@ -128,5 +129,22 @@ describe("isServicePaidInCharge", () => {
 
     expect(isServicePaidInCharge(partialCharge, 10, "Duolingo")).toBe(true);
     expect(isServicePaidInCharge(partialCharge, 7, "YouTube Premium")).toBe(false);
+  });
+});
+
+describe("formatServiceDisplayName", () => {
+  it("shows group label only when >1 group exists or label is customized", () => {
+    const single = [{ name: "Netflix", groupNumber: 1, groupLabel: "Grupo 1" }];
+    expect(formatServiceDisplayName(single[0], single)).toBe("Netflix");
+
+    const multiple = [
+      { name: "Netflix", groupNumber: 1, groupLabel: "Grupo 1" },
+      { name: "Netflix", groupNumber: 2, groupLabel: "Grupo 2" },
+    ];
+    expect(formatServiceDisplayName(multiple[0], multiple)).toBe("Netflix · Grupo 1");
+    expect(formatServiceDisplayName(multiple[1], multiple)).toBe("Netflix · Grupo 2");
+
+    const custom = [{ name: "Spotify", groupNumber: 1, groupLabel: "Família VIP" }];
+    expect(formatServiceDisplayName(custom[0], custom)).toBe("Spotify · Família VIP");
   });
 });

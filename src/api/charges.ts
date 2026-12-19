@@ -10,11 +10,13 @@ import {
   buildServicePaymentTag,
   calcProportionalCents,
   defaultDueDateISO,
+  formatServiceDisplayName,
   getRemainingCents,
   getTodayLocalIso,
   isServicePaidInCharge,
   toCents,
 } from "../utils";
+import { resolveMyProfileId } from "./auth";
 import { ApiError } from "./client";
 import { loadDemoState, saveDemoState } from "./demoStore";
 import { listServices } from "./services";
@@ -136,8 +138,7 @@ export async function getChargeById(chargeId: number): Promise<AnnualCharge | nu
 
 export async function listMyCharges(): Promise<AnnualCharge[]> {
   if (isSupabaseConfigured && supabase) {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const userId = sessionData.session?.user?.id;
+    const userId = await resolveMyProfileId();
     if (!userId) return [];
 
     const fullRes = await supabase
@@ -246,7 +247,7 @@ export async function generateAnnualCharges(
           : "";
       items.push({
         service_id: svc.id,
-        service_name: svc.name,
+        service_name: formatServiceDisplayName(svc, services),
         base_cents: baseCents,
         adjustment_cents: 0,
         adjustment_reason: reason,

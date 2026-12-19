@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, Calculator, X } from "lucide-react";
 import { createService, updateService } from "../api/services";
 import { ApiError } from "../api/client";
 import type { Service } from "../types";
-import { brl, calcAnnualShare, DEFAULT_SAFETY_MARGIN_PCT } from "../utils";
+import { brl, calcAnnualShare, DEFAULT_SAFETY_MARGIN_PCT, getTodayLocalIso } from "../utils";
 
 const COLOR_SWATCHES = [
   "#e50914",
@@ -31,11 +31,13 @@ export function AddServiceModal({
   onClose,
   onSaved,
 }: AddServiceModalProps) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTodayLocalIso();
   const nextYear = `${new Date().getFullYear() + 1}${today.slice(4)}`;
 
   const [name, setName] = useState(service?.name ?? "");
   const [plan, setPlan] = useState(service?.plan ?? "");
+  const [groupLabel, setGroupLabel] = useState(service?.groupLabel ?? "Grupo 1");
+  const [isOpen, setIsOpen] = useState(service ? service.isOpen !== false : true);
   const [annualValueStr, setAnnualValueStr] = useState(
     service ? String(service.annualValue) : "",
   );
@@ -57,6 +59,14 @@ export function AddServiceModal({
   const [notes, setNotes] = useState(service?.notes ?? "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   const annualValue = Number(annualValueStr.replace(",", ".")) || 0;
   const seats = Math.max(1, Number(seatsStr) || 1);
@@ -99,6 +109,8 @@ export function AddServiceModal({
         renewsAt,
         color,
         notes: notes.trim(),
+        groupLabel: groupLabel.trim() || `Grupo ${service?.groupNumber ?? 1}`,
+        isOpen,
       };
       if (service) {
         await updateService(service.id, payload);
@@ -163,6 +175,24 @@ export function AddServiceModal({
                 onChange={(e) => setPlan(e.target.value)}
                 required
               />
+            </label>
+            <label>
+              Rótulo do grupo
+              <input
+                placeholder="Ex.: Grupo 1, Grupo 2, Família"
+                value={groupLabel}
+                onChange={(e) => setGroupLabel(e.target.value)}
+              />
+            </label>
+            <label>
+              Status de entrada no grupo
+              <select
+                value={isOpen ? "aberto" : "fechado"}
+                onChange={(e) => setIsOpen(e.target.value === "aberto")}
+              >
+                <option value="aberto">Aberto (aceitando participantes)</option>
+                <option value="fechado">Fechado (somente gestão manual do admin)</option>
+              </select>
             </label>
             <label>
               Valor anual real (R$)

@@ -1,4 +1,4 @@
-import type { AnnualCharge, InstallmentItem } from "./types";
+import type { AnnualCharge, InstallmentItem, Service } from "./types";
 
 export const DEFAULT_SAFETY_MARGIN_PCT = 44;
 
@@ -174,6 +174,23 @@ export function isServicePaidInCharge(
     if (normalizedName && note.includes(`pago: ${normalizedName}`)) return true;
     return false;
   });
+}
+
+export function formatServiceDisplayName(
+  service: Pick<Service, "name" | "groupNumber" | "groupLabel">,
+  allServices: Pick<Service, "name">[],
+): string {
+  const normalizedName = service.name.trim().toLowerCase();
+  const sameNameCount = allServices.filter(
+    (s) => s.name.trim().toLowerCase() === normalizedName,
+  ).length;
+  const label = (service.groupLabel ?? "").trim();
+  const isCustomLabel = Boolean(label && label.toLowerCase() !== "grupo 1");
+  if (sameNameCount > 1 || isCustomLabel) {
+    const suffix = label || `Grupo ${service.groupNumber ?? 1}`;
+    return `${service.name} · ${suffix}`;
+  }
+  return service.name;
 }
 
 export function buildWhatsAppUrl(phone: string | undefined, message: string): string | null {
