@@ -1,6 +1,12 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
-import type { AnnualCharge, AnnualChargeItem, ChargeStatus } from "../types";
-import { calcProportionalCents, toCents } from "../utils";
+import type {
+  AnnualCharge,
+  AnnualChargeItem,
+  ChargePayment,
+  ChargeStatus,
+  PaymentMethod,
+} from "../types";
+import { calcProportionalCents, getRemainingCents, toCents } from "../utils";
 import { ApiError } from "./client";
 import { loadDemoState, saveDemoState } from "./demoStore";
 import { listServices } from "./services";
@@ -14,14 +20,40 @@ function buildTxId(referenceYear: number, userId: string): string {
 
 function mapSupabaseCharge(row: Record<string, unknown>): AnnualCharge {
   const rawItems = (row.annual_charge_items as Record<string, unknown>[] | undefined) ?? [];
+  const rawPayments = (row.charge_payments as Record<string, unknown>[] | undefined) ?? [];
+  const totalCents = Number(row.total_cents ?? 0);
+  const status = row.status as ChargeStatus;
+  const payments: ChargePayment[] = rawPayments
+    .map((p) => ({
+      id: Number(p.id),
+      charge_id: Number(p.charge_id),
+      amount_cents: Number(p.amount_cents),
+      method: (p.method as PaymentMethod) ?? "pix",
+      paid_at: String(p.paid_at ?? p.created_at ?? ""),
+      note: String(p.note ?? ""),
+      receipt_url: (p.receipt_url as string | null) ?? null,
+      recorded_by: (p.recorded_by as string | null) ?? null,
+      created_at: String(p.created_at ?? ""),
+    }))
+    .sort((a, b) => new Date(b.paid_at).getTime() - new Date(a.paid_at).getTime());
+
+  const computedPaidFromLedger = payments.reduce((sum, p) => sum + p.amount_cents, 0);
+  const rawPaid =
+    row.paid_cents !== undefined && row.paid_cents !== null
+      ? Number(row.paid_cents)
+      : status === "pago"
+        ? totalCents
+        : computedPaidFromLedger;
+
   return {
     id: Number(row.id),
     user_id: String(row.user_id),
     participant_name: String(row.participant_name),
     reference_year: Number(row.reference_year),
     due_date: String(row.due_date),
-    total_cents: Number(row.total_cents),
-    status: row.status as ChargeStatus,
+    total_cents: totalCents,
+    paid_cents: Math.max(rawPaid, computedPaidFromLedger),
+    status,
     pix_txid: String(row.pix_txid ?? ""),
     receipt_url: (row.receipt_url as string | null) ?? null,
     receipt_note: String(row.receipt_note ?? ""),
@@ -36,7 +68,33 @@ function mapSupabaseCharge(row: Record<string, unknown>): AnnualCharge {
       adjustment_reason: String(it.adjustment_reason ?? ""),
       months_charged: Number(it.months_charged ?? 12),
     })),
+    payments,
   };
+}
+
+function cloneDemoCharge(c: AnnualCharge): AnnualCharge {
+  return {
+    ...c,
+    paid_cents: c.paid_cents ?? (c.status === "pago" ? c.total_cents : 0),
+    items: c.items.map((i) => ({ ...i })),
+    payments: (c.payments ?? []).map((p) => ({ ...p })),
+  };
+}
+
+function computeStatusFromPaid(
+  totalCents: number,
+  paidCents: number,
+  dueDate: string,
+): { status: ChargeStatus; paidAt: string | null } {
+  if (totalCents === 0) return { status: "isento", paidAt: null };
+  if (paidCents >= totalCents) {
+    return { status: "pago", paidAt: new Date().toISOString() };
+  }
+  if (paidCents > 0) {
+    return { status: "parcial", paidAt: null };
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  return { status: dueDate && dueDate < today ? "vencido" : "pendente", paidAt: null };
 }
 
 export async function listMyCharges(): Promise<AnnualCharge[]> {
@@ -45,36 +103,54 @@ export async function listMyCharges(): Promise<AnnualCharge[]> {
     const userId = sessionData.session?.user?.id;
     if (!userId) return [];
 
-    const { data, error } = await supabase
+    const fullRes = await supabase
+      .from("annual_charges")
+      .select("*, annual_charge_items(*), charge_payments(*)")
+      .eq("user_id", userId)
+      .order("reference_year", { ascending: false });
+
+    if (!fullRes.error) {
+      return (fullRes.data ?? []).map((row) => mapSupabaseCharge(row as Record<string, unknown>));
+    }
+
+    // Fallback retrocompatível caso a migração de charge_payments ainda não tenha sido rodada
+    const fallbackRes = await supabase
       .from("annual_charges")
       .select("*, annual_charge_items(*)")
       .eq("user_id", userId)
       .order("reference_year", { ascending: false });
 
-    if (error) throw new ApiError(500, error.message);
-    return (data ?? []).map((row) => mapSupabaseCharge(row as Record<string, unknown>));
+    if (fallbackRes.error) throw new ApiError(500, fallbackRes.error.message);
+    return (fallbackRes.data ?? []).map((row) => mapSupabaseCharge(row as Record<string, unknown>));
   }
 
   const state = loadDemoState();
   if (!state.currentUserId) return [];
-  return state.charges
-    .filter((c) => c.user_id === state.currentUserId)
-    .map((c) => ({ ...c, items: c.items.map((i) => ({ ...i })) }));
+  return state.charges.filter((c) => c.user_id === state.currentUserId).map(cloneDemoCharge);
 }
 
 export async function listAllCharges(): Promise<AnnualCharge[]> {
   if (isSupabaseConfigured && supabase) {
-    const { data, error } = await supabase
+    const fullRes = await supabase
+      .from("annual_charges")
+      .select("*, annual_charge_items(*), charge_payments(*)")
+      .order("created_at", { ascending: false });
+
+    if (!fullRes.error) {
+      return (fullRes.data ?? []).map((row) => mapSupabaseCharge(row as Record<string, unknown>));
+    }
+
+    const fallbackRes = await supabase
       .from("annual_charges")
       .select("*, annual_charge_items(*)")
       .order("created_at", { ascending: false });
 
-    if (error) throw new ApiError(500, error.message);
-    return (data ?? []).map((row) => mapSupabaseCharge(row as Record<string, unknown>));
+    if (fallbackRes.error) throw new ApiError(500, fallbackRes.error.message);
+    return (fallbackRes.data ?? []).map((row) => mapSupabaseCharge(row as Record<string, unknown>));
   }
 
   const state = loadDemoState();
-  return state.charges.map((c) => ({ ...c, items: c.items.map((i) => ({ ...i })) }));
+  return state.charges.map(cloneDemoCharge);
 }
 
 export interface GenerateChargesResult {
@@ -85,7 +161,8 @@ export interface GenerateChargesResult {
 
 /**
  * Consolida todos os serviços aprovados por amigo em 1 cobrança anual PIX para o ano de referência.
- * Respeita isenção (R$ 0) e cobrança proporcional (1..12 meses).
+ * Respeita isenção (R$ 0), cobrança proporcional (1..12 meses) e nunca sobrescreve cobranças
+ * já pagas, parciais ou aguardando confirmação.
  */
 export async function generateAnnualCharges(
   referenceYear: number,
@@ -117,7 +194,13 @@ export async function generateAnnualCharges(
     const existing = existingCharges.find(
       (c) => c.user_id === userId && c.reference_year === referenceYear,
     );
-    if (existing && (existing.status === "pago" || existing.status === "aguardando_confirmacao")) {
+    if (
+      existing &&
+      (existing.status === "pago" ||
+        existing.status === "parcial" ||
+        existing.status === "aguardando_confirmacao" ||
+        existing.paid_cents > 0)
+    ) {
       skippedPaid++;
       continue;
     }
@@ -216,6 +299,7 @@ export async function generateAnnualCharges(
           reference_year: referenceYear,
           due_date: dueDate,
           total_cents: totalCents,
+          paid_cents: 0,
           status,
           pix_txid: pixTxid,
           receipt_url: null,
@@ -223,6 +307,7 @@ export async function generateAnnualCharges(
           paid_at: null,
           created_at: new Date().toISOString(),
           items,
+          payments: [],
         });
         created++;
       }
@@ -233,15 +318,187 @@ export async function generateAnnualCharges(
   return { created, updated, skippedPaid };
 }
 
+export interface RecordPaymentInput {
+  amount_cents: number;
+  method?: PaymentMethod;
+  paid_at?: string;
+  note?: string;
+}
+
+/**
+ * Registra um pagamento parcial (ou quitação do saldo restante) no histórico da cobrança
+ * e atualiza automaticamente paid_cents e o status ('parcial' ou 'pago').
+ */
+export async function recordChargePayment(
+  chargeId: number,
+  input: RecordPaymentInput,
+): Promise<void> {
+  const amountCents = Math.round(input.amount_cents);
+  if (!Number.isFinite(amountCents) || amountCents <= 0) {
+    throw new ApiError(400, "Informe um valor de pagamento maior que zero.");
+  }
+
+  const all = await listAllCharges();
+  const target = all.find((c) => c.id === chargeId);
+  if (!target) throw new ApiError(404, "Cobrança não encontrada.");
+
+  const remaining = getRemainingCents(target);
+  if (remaining <= 0) {
+    throw new ApiError(400, "Esta cobrança já está quitada.");
+  }
+  if (amountCents > remaining) {
+    throw new ApiError(
+      400,
+      `O valor informado excede o saldo restante de ${(remaining / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}.`,
+    );
+  }
+
+  const method: PaymentMethod = input.method ?? "pix";
+  const paidAtIso = input.paid_at
+    ? input.paid_at.includes("T")
+      ? input.paid_at
+      : `${input.paid_at}T12:00:00.000Z`
+    : new Date().toISOString();
+  const note = (input.note ?? "").trim();
+
+  const nextPaidCents = target.paid_cents + amountCents;
+  const next = computeStatusFromPaid(target.total_cents, nextPaidCents, target.due_date);
+
+  if (isSupabaseConfigured && supabase) {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const recordedBy = sessionData.session?.user?.id ?? null;
+
+    const { error: payErr } = await supabase.from("charge_payments").insert({
+      charge_id: chargeId,
+      amount_cents: amountCents,
+      method,
+      paid_at: paidAtIso,
+      note,
+      recorded_by: recordedBy,
+    });
+    if (payErr) {
+      if (payErr.message.includes("charge_payments")) {
+        throw new ApiError(
+          400,
+          "Execute o SQL de migração de pagamentos parciais no Supabase (supabase/enterprise_partial_payments.sql) para habilitar o histórico de parcelas.",
+        );
+      }
+      throw new ApiError(400, payErr.message);
+    }
+
+    const { error: updErr } = await supabase
+      .from("annual_charges")
+      .update({
+        paid_cents: nextPaidCents,
+        status: next.status,
+        paid_at: next.paidAt,
+      })
+      .eq("id", chargeId);
+    if (updErr) throw new ApiError(400, updErr.message);
+    return;
+  }
+
+  const state = loadDemoState();
+  const charge = state.charges.find((c) => c.id === chargeId);
+  if (!charge) throw new ApiError(404, "Cobrança não encontrada.");
+  if (!charge.payments) charge.payments = [];
+  charge.payments.unshift({
+    id: state.nextPaymentId++,
+    charge_id: chargeId,
+    amount_cents: amountCents,
+    method,
+    paid_at: paidAtIso,
+    note,
+    receipt_url: null,
+    recorded_by: state.currentUserId,
+    created_at: new Date().toISOString(),
+  });
+  charge.paid_cents = nextPaidCents;
+  charge.status = next.status;
+  charge.paid_at = next.paidAt;
+  saveDemoState(state);
+}
+
+/**
+ * Estorna/remove um lançamento de pagamento parcial e recalcula saldo e status da cobrança.
+ */
+export async function deleteChargePayment(paymentId: number, chargeId: number): Promise<void> {
+  if (isSupabaseConfigured && supabase) {
+    const { error: delErr } = await supabase.from("charge_payments").delete().eq("id", paymentId);
+    if (delErr) throw new ApiError(400, delErr.message);
+
+    // Recalcula caso o trigger não esteja instalado ou para garantia imediata
+    const all = await listAllCharges();
+    const charge = all.find((c) => c.id === chargeId);
+    if (charge) {
+      const recalculatedPaid = charge.payments.reduce((s, p) => s + p.amount_cents, 0);
+      const next = computeStatusFromPaid(charge.total_cents, recalculatedPaid, charge.due_date);
+      await supabase
+        .from("annual_charges")
+        .update({
+          paid_cents: recalculatedPaid,
+          status: next.status,
+          paid_at: next.paidAt,
+        })
+        .eq("id", chargeId);
+    }
+    return;
+  }
+
+  const state = loadDemoState();
+  const charge = state.charges.find((c) => c.id === chargeId);
+  if (!charge) throw new ApiError(404, "Cobrança não encontrada.");
+  charge.payments = (charge.payments ?? []).filter((p) => p.id !== paymentId);
+  const recalculatedPaid = charge.payments.reduce((s, p) => s + p.amount_cents, 0);
+  const next = computeStatusFromPaid(charge.total_cents, recalculatedPaid, charge.due_date);
+  charge.paid_cents = recalculatedPaid;
+  charge.status = next.status;
+  charge.paid_at = next.paidAt;
+  saveDemoState(state);
+}
+
 export async function updateChargeStatus(id: number, status: ChargeStatus): Promise<void> {
+  if (status === "pago") {
+    const all = await listAllCharges();
+    const target = all.find((c) => c.id === id);
+    if (target) {
+      const remaining = getRemainingCents(target);
+      if (remaining > 0) {
+        try {
+          await recordChargePayment(id, {
+            amount_cents: remaining,
+            method: "pix",
+            note: "Quitação confirmada pelo admin",
+          });
+          return;
+        } catch (err) {
+          // Se a tabela charge_payments ainda não existir no Supabase, cai no update simples
+          if (!(err instanceof ApiError) || !err.message.includes("enterprise_partial_payments")) {
+            throw err;
+          }
+        }
+      }
+    }
+  }
+
   const paidAt = status === "pago" ? new Date().toISOString() : null;
 
   if (isSupabaseConfigured && supabase) {
-    const { error } = await supabase
-      .from("annual_charges")
-      .update({ status, paid_at: paidAt })
-      .eq("id", id);
-    if (error) throw new ApiError(400, error.message);
+    const payload: Record<string, unknown> = { status, paid_at: paidAt };
+    if (status === "pago") {
+      const all = await listAllCharges();
+      const target = all.find((c) => c.id === id);
+      if (target) payload.paid_cents = target.total_cents;
+    }
+    const { error } = await supabase.from("annual_charges").update(payload).eq("id", id);
+    if (error) {
+      // Fallback caso coluna paid_cents ainda não exista
+      const { error: fallbackErr } = await supabase
+        .from("annual_charges")
+        .update({ status, paid_at: paidAt })
+        .eq("id", id);
+      if (fallbackErr) throw new ApiError(400, fallbackErr.message);
+    }
     return;
   }
 
@@ -250,6 +507,7 @@ export async function updateChargeStatus(id: number, status: ChargeStatus): Prom
   if (!charge) throw new ApiError(404, "Cobrança não encontrada.");
   charge.status = status;
   charge.paid_at = paidAt;
+  if (status === "pago") charge.paid_cents = charge.total_cents;
   saveDemoState(state);
 }
 

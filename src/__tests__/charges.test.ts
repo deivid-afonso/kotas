@@ -1,0 +1,79 @@
+import { describe, expect, it, beforeEach } from "vitest";
+import { login, register } from "../api/auth";
+import {
+  deleteChargePayment,
+  generateAnnualCharges,
+  listAllCharges,
+  recordChargePayment,
+} from "../api/charges";
+import { resetDemoState } from "../api/demoStore";
+import { createRequest, listAllRequests, updateRequestStatus } from "../api/requests";
+import { getPaidCents, getPaymentProgressPct, getRemainingCents } from "../utils";
+
+beforeEach(() => {
+  resetDemoState();
+  try {
+    localStorage.clear();
+  } catch {
+    /* ok */
+  }
+});
+
+describe("Partial payments lifecycle", () => {
+  it("supports partial payment, overpayment prevention, full settlement, reversal, and regeneration protection", async () => {
+    // 1. Register friend and request Netflix (id 1)
+    await register("Vanessa Teste", "vanessa@test.com", "123456");
+    await createRequest(1, "Netflix");
+
+    // 2. Admin approves and generates 2026 annual charge
+    await login("admin@assina.local", "admin123");
+    const reqs = await listAllRequests();
+    expect(reqs).toHaveLength(1);
+    await updateRequestStatus(reqs[0].id, { status: "aprovado", months_charged: 12, is_exempt: false });
+
+    const gen = await generateAnnualCharges(2026, "2026-12-30");
+    expect(gen.created).toBe(1);
+
+    let charges = await listAllCharges();
+    expect(charges).toHaveLength(1);
+    const charge = charges[0];
+    expect(charge.status).toBe("pendente");
+    expect(charge.total_cents).toBeGreaterThan(0);
+
+    // 3. Record 1st partial payment (10000 cents = R$ 100,00)
+    await recordChargePayment(charge.id, { amount_cents: 10000, method: "pix", note: "1a parcela" });
+    charges = await listAllCharges();
+    expect(charges[0].status).toBe("parcial");
+    expect(getPaidCents(charges[0])).toBe(10000);
+    expect(getRemainingCents(charges[0])).toBe(charge.total_cents - 10000);
+    expect(getPaymentProgressPct(charges[0])).toBeGreaterThan(0);
+    expect(charges[0].payments).toHaveLength(1);
+
+    // 4. Reject overpayment above remaining balance
+    await expect(
+      recordChargePayment(charge.id, { amount_cents: charge.total_cents }),
+    ).rejects.toThrow(/excede o saldo restante/i);
+
+    // 5. Regenerating charges must preserve partial charge (not overwrite back to pendente)
+    const regen = await generateAnnualCharges(2026, "2026-12-30");
+    expect(regen.skippedPaid).toBe(1);
+    expect(regen.updated).toBe(0);
+
+    // 6. Pay remaining balance -> transitions automatically to 'pago'
+    const remaining = getRemainingCents(charges[0]);
+    await recordChargePayment(charge.id, { amount_cents: remaining, method: "pix", note: "Quitacao" });
+    charges = await listAllCharges();
+    expect(charges[0].status).toBe("pago");
+    expect(getRemainingCents(charges[0])).toBe(0);
+    expect(charges[0].paid_at).not.toBeNull();
+    expect(charges[0].payments).toHaveLength(2);
+
+    // 7. Reverse the 2nd payment -> reverts cleanly back to 'parcial'
+    const secondPaymentId = charges[0].payments[0].id;
+    await deleteChargePayment(secondPaymentId, charge.id);
+    charges = await listAllCharges();
+    expect(charges[0].status).toBe("parcial");
+    expect(getPaidCents(charges[0])).toBe(10000);
+    expect(charges[0].payments).toHaveLength(1);
+  });
+});

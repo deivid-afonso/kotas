@@ -66,9 +66,10 @@ describe("App - Landing, Login, Registration & Recovery", () => {
     await userEvent.type(screen.getByPlaceholderText("seu@email.com"), "admin@assina.local");
     await userEvent.type(screen.getByPlaceholderText("••••••••"), "admin123");
     await userEvent.click(screen.getByRole("button", { name: "Entrar" }));
-    await waitFor(() => expect(screen.queryByText(/Bom dia, Admin/)).toBeInTheDocument(), {
-      timeout: 3000,
-    });
+    await waitFor(
+      () => expect(screen.queryByText(/(Bom dia|Boa tarde|Boa noite), Admin/)).toBeInTheDocument(),
+      { timeout: 3000 },
+    );
   });
 
   it("registers and logs in as a new friend", async () => {

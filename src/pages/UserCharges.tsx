@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ChangeEvent } from "react";
-import { Check, CircleDollarSign, Clock, Upload, WalletCards } from "lucide-react";
+import { Check, CircleDollarSign, Clock, History, Upload, WalletCards } from "lucide-react";
 import { listMyCharges, submitPaymentProof } from "../api/charges";
 import { listMyRequests, type ServiceRequest } from "../api/requests";
 import { listServices } from "../api/services";
@@ -7,7 +7,16 @@ import { getAppSettings } from "../api/settings";
 import { ApiError } from "../api/client";
 import { DEFAULT_SETTINGS } from "../data";
 import type { AnnualCharge, AppSettings, Service } from "../types";
-import { brl, brlFromCents, calcProportionalCents, formatDate, toCents } from "../utils";
+import {
+  brl,
+  brlFromCents,
+  calcProportionalCents,
+  formatDate,
+  getPaidCents,
+  getPaymentProgressPct,
+  getRemainingCents,
+  toCents,
+} from "../utils";
 import { Metric } from "../components/Metric";
 import { StatusPill } from "../components/StatusPill";
 import { PixQrBox } from "../components/PixQrModal";
@@ -18,12 +27,12 @@ export default function UserCharges() {
   const [services, setServices] = useState<Service[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [noteByCharge, setNoteByCharge] = useState<Record<number, string>>({});
+  const [customPixByCharge, setCustomPixByCharge] = useState<Record<number, string>>({});
   const [fileByCharge, setFileByCharge] = useState<Record<number, File | null>>({});
   const [sendingId, setSendingId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-
   const [reloadKey, setReloadKey] = useState(0);
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
@@ -59,15 +68,15 @@ export default function UserCharges() {
     return sum + calcProportionalCents(base, req.months_charged || 12);
   }, 0);
 
-  const pendingCharge = charges.find(
-    (c) => c.status === "pendente" || c.status === "vencido" || c.status === "aguardando_confirmacao",
-  );
-  const paidTotalCents = charges
-    .filter((c) => c.status === "pago")
-    .reduce((sum, c) => sum + c.total_cents, 0);
+  const totalRemainingCents = charges.reduce((sum, c) => sum + getRemainingCents(c), 0);
+  const paidTotalCents = charges.reduce((sum, c) => sum + getPaidCents(c), 0);
 
   const handleFileChange = (chargeId: number, e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] ?? null;
+    if (file && file.size > 10 * 1024 * 1024) {
+      setError("O comprovante deve ter no máximo 10 MB.");
+      return;
+    }
     setFileByCharge((prev) => ({ ...prev, [chargeId]: file }));
   };
 
@@ -76,12 +85,14 @@ export default function UserCharges() {
     setError(null);
     setFeedback(null);
     try {
-      await submitPaymentProof(
-        charge.id,
-        noteByCharge[charge.id] ?? "",
-        fileByCharge[charge.id] ?? null,
-      );
-      setFeedback("Aviso de pagamento PIX enviado! Assim que o admin confirmar, o status mudará para Pago.");
+      const customVal = customPixByCharge[charge.id]?.trim();
+      const baseNote = noteByCharge[charge.id]?.trim() ?? "";
+      const composedNote =
+        customVal && Number(customVal.replace(",", ".")) > 0
+          ? `Valor informado: R$ ${customVal}${baseNote ? ` · ${baseNote}` : ""}`
+          : baseNote;
+      await submitPaymentProof(charge.id, composedNote, fileByCharge[charge.id] ?? null);
+      setFeedback("Aviso de pagamento PIX enviado! Assim que o admin confirmar, seu saldo será atualizado.");
       reload();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Erro ao enviar comprovante.");
@@ -94,10 +105,10 @@ export default function UserCharges() {
     <>
       <div className="page-heading">
         <div>
-          <p className="eyebrow">FINANCEIRO · SOMENTE PIX ANUAL</p>
+          <p className="eyebrow">FINANCEIRO · PIX ANUAL</p>
           <h1>Minhas cobranças</h1>
           <p className="muted">
-            Pague sua anuidade consolidada via PIX usando o QR Code ou Copia e Cola.
+            Pague sua anuidade consolidada (ou o saldo restante) via PIX usando o QR Code ou Copia e Cola.
           </p>
         </div>
       </div>
@@ -122,9 +133,9 @@ export default function UserCharges() {
           icon={WalletCards}
         />
         <Metric
-          label="Total anual estimado"
-          value={brlFromCents(pendingCharge ? pendingCharge.total_cents : estimatedTotalCents)}
-          detail="Pagamento único anual via PIX"
+          label="Saldo a pagar"
+          value={brlFromCents(charges.length > 0 ? totalRemainingCents : estimatedTotalCents)}
+          detail={totalRemainingCents > 0 ? "Valor restante via PIX" : "Tudo quitado"}
           tone="yellow"
           icon={CircleDollarSign}
         />
@@ -143,97 +154,165 @@ export default function UserCharges() {
         </p>
       ) : (
         <>
-          {charges.map((c) => (
-            <div className="panel" key={c.id} style={{ padding: 22, marginBottom: 18 }}>
-              <div className="panel-header" style={{ marginBottom: 16 }}>
-                <div>
-                  <h2>
-                    Cobrança Anuidade {c.reference_year} · {brlFromCents(c.total_cents)}
-                  </h2>
-                  <p>
-                    Vencimento em {formatDate(c.due_date)} · {c.items.length} serviço
-                    {c.items.length !== 1 ? "s" : ""}
-                  </p>
-                </div>
-                <StatusPill status={c.status} />
-              </div>
+          {charges.map((c) => {
+            const paidCents = getPaidCents(c);
+            const remainingCents = getRemainingCents(c);
+            const progressPct = getPaymentProgressPct(c);
+            const canPay =
+              (c.status === "pendente" || c.status === "parcial" || c.status === "vencido") &&
+              remainingCents > 0;
 
-              <div className="charge-items-list">
-                {c.items.map((it, idx) => (
-                  <div className="charge-item-row" key={`${c.id}-${it.service_id}-${idx}`}>
-                    <span>
-                      <b>{it.service_name}</b>
-                      {it.adjustment_reason && (
-                        <small className="muted"> · {it.adjustment_reason}</small>
+            const customParsed = Number((customPixByCharge[c.id] ?? "").replace(",", "."));
+            const pixAmountReais =
+              Number.isFinite(customParsed) && customParsed > 0 && toCents(customParsed) <= remainingCents
+                ? customParsed
+                : remainingCents / 100;
+            const txid = `${c.pix_txid || `ASSINA${c.reference_year}C${c.id}`}P${c.payments.length + 1}`.slice(0, 25);
+
+            return (
+              <div className="panel" key={c.id} style={{ padding: 22, marginBottom: 18 }}>
+                <div className="panel-header" style={{ marginBottom: 14 }}>
+                  <div>
+                    <h2>
+                      Cobrança Anuidade {c.reference_year} · {brlFromCents(c.total_cents)}
+                    </h2>
+                    <p>
+                      Vencimento em {formatDate(c.due_date)} · {c.items.length} serviço
+                      {c.items.length !== 1 ? "s" : ""}
+                      {paidCents > 0 && (
+                        <>
+                          {" · "}Já pago: <b className="positive">{brlFromCents(paidCents)}</b> · Restante:{" "}
+                          <b className={remainingCents > 0 ? "negative" : "positive"}>
+                            {brlFromCents(remainingCents)}
+                          </b>
+                        </>
                       )}
-                    </span>
-                    <b>{brlFromCents(it.base_cents + it.adjustment_cents)}</b>
+                    </p>
                   </div>
-                ))}
-              </div>
+                  <StatusPill status={c.status} />
+                </div>
 
-              {(c.status === "pendente" || c.status === "vencido") && c.total_cents > 0 && (
-                <div style={{ marginTop: 18 }}>
-                  <PixQrBox
-                    amount={c.total_cents / 100}
-                    txid={c.pix_txid || `ASSINA${c.reference_year}C${c.id}`}
-                    description={`Anuidade ${c.reference_year}`}
-                    settings={settings}
-                  />
-                  <div className="proof-box">
-                    <h3>Já fez o PIX? Avise o administrador</h3>
-                    <div className="proof-form">
-                      <input
-                        placeholder="Observação opcional (ex.: pago pelo Nubank)"
-                        value={noteByCharge[c.id] ?? ""}
-                        onChange={(e) =>
-                          setNoteByCharge((prev) => ({ ...prev, [c.id]: e.target.value }))
-                        }
-                      />
-                      <label className="secondary-btn" style={{ cursor: "pointer" }}>
-                        <Upload size={14} />
-                        {fileByCharge[c.id]
-                          ? fileByCharge[c.id]!.name.slice(0, 20)
-                          : "Anexar comprovante (opcional)"}
-                        <input
-                          type="file"
-                          accept="image/*,.pdf"
-                          onChange={(e) => handleFileChange(c.id, e)}
-                          style={{ display: "none" }}
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        className="primary-btn"
-                        onClick={() => handleNotifyPaid(c)}
-                        disabled={sendingId === c.id}
-                      >
-                        <Check size={14} />
-                        {sendingId === c.id ? "Enviando..." : "Já paguei via PIX"}
-                      </button>
+                {paidCents > 0 && c.total_cents > 0 && (
+                  <div className="progress" style={{ marginBottom: 14 }}>
+                    <span
+                      style={{
+                        width: `${progressPct}%`,
+                        background: progressPct === 100 ? "#16a36b" : "#6366f1",
+                      }}
+                    />
+                  </div>
+                )}
+
+                <div className="charge-items-list">
+                  {c.items.map((it, idx) => (
+                    <div className="charge-item-row" key={`${c.id}-${it.service_id}-${idx}`}>
+                      <span>
+                        <b>{it.service_name}</b>
+                        {it.adjustment_reason && (
+                          <small className="muted"> · {it.adjustment_reason}</small>
+                        )}
+                      </span>
+                      <b>{brlFromCents(it.base_cents + it.adjustment_cents)}</b>
+                    </div>
+                  ))}
+                </div>
+
+                {c.payments.length > 0 && (
+                  <div style={{ marginTop: 14 }}>
+                    <p className="detail-section-title" style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                      <History size={12} /> Pagamentos já confirmados ({c.payments.length})
+                    </p>
+                    <div className="charge-items-list">
+                      {c.payments.map((p) => (
+                        <div className="charge-item-row" key={p.id}>
+                          <span>
+                            {formatDate(p.paid_at)}
+                            {p.note ? ` · ${p.note}` : ""}
+                          </span>
+                          <b className="positive">{brlFromCents(p.amount_cents)}</b>
+                        </div>
+                      ))}
                     </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {c.status === "aguardando_confirmacao" && (
-                <div className="warning-note" style={{ marginTop: 14, marginBottom: 0 }}>
-                  <Clock size={15} />
-                  <span>
-                    Pagamento informado! Aguardando confirmação do administrador.
-                    {c.receipt_note ? ` Observação: "${c.receipt_note}"` : ""}
-                  </span>
-                </div>
-              )}
+                {canPay && (
+                  <div style={{ marginTop: 18 }}>
+                    <div className="partial-pix-toggle">
+                      <label>
+                        <span>Quer pagar um valor parcial agora? (opcional, máx. {brlFromCents(remainingCents)})</span>
+                        <input
+                          inputMode="decimal"
+                          placeholder={`Saldo total: ${(remainingCents / 100).toFixed(2)}`}
+                          value={customPixByCharge[c.id] ?? ""}
+                          onChange={(e) =>
+                            setCustomPixByCharge((prev) => ({ ...prev, [c.id]: e.target.value }))
+                          }
+                        />
+                      </label>
+                    </div>
 
-              {c.status === "pago" && (
-                <div className="success-banner" style={{ marginTop: 14 }}>
-                  <Check size={15} /> Pagamento confirmado
-                  {c.paid_at ? ` em ${formatDate(c.paid_at)}` : ""}! Obrigado.
-                </div>
-              )}
-            </div>
-          ))}
+                    <PixQrBox
+                      amount={pixAmountReais}
+                      txid={txid}
+                      description={`Anuidade ${c.reference_year}`}
+                      settings={settings}
+                    />
+                    <div className="proof-box">
+                      <h3>Já fez o PIX? Avise o administrador</h3>
+                      <div className="proof-form">
+                        <input
+                          placeholder="Observação opcional (ex.: pago pelo Nubank)"
+                          value={noteByCharge[c.id] ?? ""}
+                          onChange={(e) =>
+                            setNoteByCharge((prev) => ({ ...prev, [c.id]: e.target.value }))
+                          }
+                        />
+                        <label className="secondary-btn" style={{ cursor: "pointer" }}>
+                          <Upload size={14} />
+                          {fileByCharge[c.id]
+                            ? fileByCharge[c.id]!.name.slice(0, 20)
+                            : "Anexar comprovante (opcional)"}
+                          <input
+                            type="file"
+                            accept="image/*,.pdf"
+                            onChange={(e) => handleFileChange(c.id, e)}
+                            style={{ display: "none" }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className="primary-btn"
+                          onClick={() => handleNotifyPaid(c)}
+                          disabled={sendingId === c.id}
+                        >
+                          <Check size={14} />
+                          {sendingId === c.id ? "Enviando..." : "Já paguei via PIX"}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {c.status === "aguardando_confirmacao" && (
+                  <div className="warning-note" style={{ marginTop: 14, marginBottom: 0 }}>
+                    <Clock size={15} />
+                    <span>
+                      Pagamento informado! Aguardando confirmação do administrador.
+                      {c.receipt_note ? ` Observação: "${c.receipt_note}"` : ""}
+                    </span>
+                  </div>
+                )}
+
+                {c.status === "pago" && (
+                  <div className="success-banner" style={{ marginTop: 14 }}>
+                    <Check size={15} /> Pagamento confirmado
+                    {c.paid_at ? ` em ${formatDate(c.paid_at)}` : ""}! Obrigado.
+                  </div>
+                )}
+              </div>
+            );
+          })}
 
           {charges.length === 0 && (
             <div className="panel table-wrap">

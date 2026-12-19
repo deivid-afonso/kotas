@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Check, ExternalLink, Save, Zap } from "lucide-react";
+import { Check, CircleDollarSign, ExternalLink, RotateCcw, Save, Zap } from "lucide-react";
 import { getAppSettings, updateAppSettings } from "../api/settings";
 import { getReceiptSignedUrl, listAllCharges, updateChargeStatus } from "../api/charges";
 import { ApiError } from "../api/client";
 import { DEFAULT_SETTINGS } from "../data";
 import type { AnnualCharge, AppSettings, PixKeyType } from "../types";
-import { brlFromCents, formatDate } from "../utils";
+import { brlFromCents, formatDate, getPaidCents, getRemainingCents } from "../utils";
 import { PixQrBox } from "../components/PixQrModal";
+import { PaymentModal } from "../components/PaymentModal";
 import { StatusPill } from "../components/StatusPill";
 
 export default function Pix() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [pendingConfirm, setPendingConfirm] = useState<AnnualCharge[]>([]);
+  const [selectedPayment, setSelectedPayment] = useState<AnnualCharge | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +60,15 @@ export default function Pix() {
       reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Erro ao confirmar pagamento.");
+    }
+  };
+
+  const handleReturnPending = async (charge: AnnualCharge) => {
+    try {
+      await updateChargeStatus(charge.id, getPaidCents(charge) > 0 ? "parcial" : "pendente");
+      reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Erro ao devolver cobrança.");
     }
   };
 
@@ -258,7 +269,12 @@ export default function Pix() {
                   </td>
                   <td>Anuidade {c.reference_year}</td>
                   <td>
-                    <b>{brlFromCents(c.total_cents)}</b>
+                    <b>{brlFromCents(getRemainingCents(c))}</b>
+                    {getPaidCents(c) > 0 && (
+                      <small className="muted" style={{ display: "block" }}>
+                        de {brlFromCents(c.total_cents)}
+                      </small>
+                    )}
                   </td>
                   <td>{formatDate(c.due_date)}</td>
                   <td>{c.receipt_note || "—"}</td>
@@ -266,17 +282,30 @@ export default function Pix() {
                     <StatusPill status={c.status} />
                   </td>
                   <td>
-                    <div className="row-actions">
+                    <div className="row-actions" style={{ flexWrap: "wrap" }}>
                       {c.receipt_url && (
                         <button
                           className="secondary-btn tiny-btn"
                           onClick={() => handleOpenReceipt(c.receipt_url!)}
                         >
-                          <ExternalLink size={13} /> Ver comprovante
+                          <ExternalLink size={13} /> Comprovante
                         </button>
                       )}
+                      <button
+                        className="secondary-btn tiny-btn"
+                        onClick={() => setSelectedPayment(c)}
+                      >
+                        <CircleDollarSign size={13} /> Parcial
+                      </button>
                       <button className="approve" onClick={() => handleConfirm(c.id)}>
-                        <Check size={14} /> Confirmar PIX
+                        <Check size={14} /> Quitar
+                      </button>
+                      <button
+                        className="reject"
+                        onClick={() => handleReturnPending(c)}
+                        title="Devolver para pendente/parcial"
+                      >
+                        <RotateCcw size={13} /> Devolver
                       </button>
                     </div>
                   </td>
@@ -286,6 +315,14 @@ export default function Pix() {
           </table>
         )}
       </div>
+
+      {selectedPayment && (
+        <PaymentModal
+          charge={selectedPayment}
+          onClose={() => setSelectedPayment(null)}
+          onUpdated={reload}
+        />
+      )}
     </>
   );
 }

@@ -16,8 +16,23 @@ import { listServices } from "../api/services";
 import { listAllRequests } from "../api/requests";
 import { listAllCharges } from "../api/charges";
 import type { AnnualCharge, Service } from "../types";
-import { brl, brlFromCents, formatDate, formatTodayHeader } from "../utils";
+import {
+  brl,
+  brlFromCents,
+  formatDate,
+  formatTodayHeader,
+  getPaidCents,
+  getRemainingCents,
+  isChargeOverdue,
+} from "../utils";
 import { Metric } from "../components/Metric";
+
+function getGreeting(): string {
+  const h = new Date().getHours();
+  if (h < 12) return "Bom dia";
+  if (h < 18) return "Boa tarde";
+  return "Boa noite";
+}
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -39,16 +54,16 @@ export default function Dashboard() {
       });
   }, []);
 
+  const activeCharges = charges.filter((c) => c.status !== "cancelado");
   const totalCostAnnual = services.reduce((sum, s) => sum + s.annualValue, 0);
   const activeExpectedRevenue = services.reduce((sum, s) => sum + s.chargeValue * s.participants, 0);
-  const totalBilledCents = charges.reduce((sum, c) => sum + c.total_cents, 0);
-  const paidCents = charges
-    .filter((c) => c.status === "pago")
-    .reduce((sum, c) => sum + c.total_cents, 0);
-  const pendingConfirmCount = charges.filter((c) => c.status === "aguardando_confirmacao").length;
-  const overdueCents = charges
-    .filter((c) => c.status === "vencido")
-    .reduce((sum, c) => sum + c.total_cents, 0);
+  const totalBilledCents = activeCharges.reduce((sum, c) => sum + c.total_cents, 0);
+  const paidCents = activeCharges.reduce((sum, c) => sum + getPaidCents(c), 0);
+  const remainingCents = activeCharges.reduce((sum, c) => sum + getRemainingCents(c), 0);
+  const pendingConfirmCount = activeCharges.filter((c) => c.status === "aguardando_confirmacao").length;
+  const overdueCents = activeCharges
+    .filter((c) => isChargeOverdue(c))
+    .reduce((sum, c) => sum + getRemainingCents(c), 0);
 
   const [now] = useState(() => Date.now());
   const sortedByRenewal = [...services].sort(
@@ -66,7 +81,7 @@ export default function Dashboard() {
         <div>
           <p className="eyebrow">{formatTodayHeader()}</p>
           <h1>
-            Bom dia, {firstName} <span>👋</span>
+            {getGreeting()}, {firstName} <span>👋</span>
           </h1>
           <p className="muted">
             Resumo financeiro das assinaturas anuais compartilhadas via PIX.
@@ -98,11 +113,11 @@ export default function Dashboard() {
         />
         <Metric
           label="Aguardando PIX"
-          value={brlFromCents(Math.max(0, totalBilledCents - paidCents - overdueCents))}
+          value={brlFromCents(Math.max(0, remainingCents - overdueCents))}
           detail={
             pendingConfirmCount > 0
               ? `${pendingConfirmCount} comprovante(s) p/ confirmar`
-              : "Cobranças pendentes"
+              : "Inclui saldos parciais"
           }
           tone="yellow"
           icon={WalletCards}

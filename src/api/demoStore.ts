@@ -15,9 +15,10 @@ export interface DemoState {
   nextServiceId: number;
   nextRequestId: number;
   nextChargeId: number;
+  nextPaymentId: number;
 }
 
-const STORAGE_KEY = "assina_demo_state_v5";
+const STORAGE_KEY = "assina_demo_state_v6";
 
 function createInitialState(): DemoState {
   return {
@@ -40,6 +41,7 @@ function createInitialState(): DemoState {
     nextServiceId: DEFAULT_SERVICES.length + 1,
     nextRequestId: 1,
     nextChargeId: 1,
+    nextPaymentId: 1,
   };
 }
 

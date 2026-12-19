@@ -19,7 +19,7 @@ export async function getAppSettings(): Promise<AppSettings> {
       pix_key_type: data.pix_key_type ?? "aleatoria",
       pix_receiver_name: data.pix_receiver_name ?? DEFAULT_SETTINGS.pix_receiver_name,
       pix_receiver_city: data.pix_receiver_city ?? DEFAULT_SETTINGS.pix_receiver_city,
-      default_safety_margin_pct: Number(data.default_safety_margin_pct ?? 20),
+      default_safety_margin_pct: Number(data.default_safety_margin_pct ?? DEFAULT_SETTINGS.default_safety_margin_pct),
       reference_year: Number(data.reference_year ?? new Date().getFullYear()),
     };
   }

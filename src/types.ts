@@ -2,11 +2,14 @@ export type Role = "admin" | "user";
 
 export type ChargeStatus =
   | "pendente"
+  | "parcial"
   | "aguardando_confirmacao"
   | "pago"
   | "vencido"
   | "isento"
   | "cancelado";
+
+export type PaymentMethod = "pix" | "dinheiro" | "ajuste" | "outro";
 
 export type RequestStatus = "solicitado" | "aprovado" | "recusado" | "pausado" | "removido";
 
@@ -75,6 +78,18 @@ export interface AnnualChargeItem {
   months_charged: number;
 }
 
+export interface ChargePayment {
+  id: number;
+  charge_id: number;
+  amount_cents: number;
+  method: PaymentMethod;
+  paid_at: string;
+  note: string;
+  receipt_url: string | null;
+  recorded_by?: string | null;
+  created_at: string;
+}
+
 export interface AnnualCharge {
   id: number;
   user_id: string;
@@ -82,6 +97,7 @@ export interface AnnualCharge {
   reference_year: number;
   due_date: string;
   total_cents: number;
+  paid_cents: number;
   status: ChargeStatus;
   pix_txid: string;
   receipt_url: string | null;
@@ -89,6 +105,7 @@ export interface AnnualCharge {
   paid_at: string | null;
   created_at: string;
   items: AnnualChargeItem[];
+  payments: ChargePayment[];
 }
 
 export interface AppSettings {

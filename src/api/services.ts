@@ -1,7 +1,7 @@
 import { DEFAULT_SERVICES } from "../data";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import type { Service, ServiceInput } from "../types";
-import { toCents } from "../utils";
+import { DEFAULT_SAFETY_MARGIN_PCT, toCents } from "../utils";
 import { ApiError } from "./client";
 import { loadDemoState, saveDemoState } from "./demoStore";
 
@@ -26,7 +26,7 @@ function mapRow(row: ServiceRow, approvedCount: number): Service {
     name: row.name,
     plan: row.plan,
     annualValue: Number(row.annual_value_cents) / 100,
-    safetyMarginPct: Number(row.safety_margin_pct ?? 20),
+    safetyMarginPct: Number(row.safety_margin_pct ?? DEFAULT_SAFETY_MARGIN_PCT),
     chargeValue: Number(row.charge_value_cents) / 100,
     seats: Number(row.seats),
     participants: approvedCount,
@@ -136,6 +136,11 @@ export async function createService(input: ServiceInput): Promise<Service> {
 }
 
 export async function updateService(id: number, input: ServiceInput): Promise<Service> {
+  if (!input.name.trim()) throw new ApiError(400, "Informe o nome do serviço.");
+  if (!input.plan.trim()) throw new ApiError(400, "Informe o plano contratado.");
+  if (input.annualValue < 0 || input.chargeValue < 0 || input.seats <= 0) {
+    throw new ApiError(400, "Valores e divisor devem ser positivos.");
+  }
   if (isSupabaseConfigured && supabase) {
     const { data, error } = await supabase
       .from("services")

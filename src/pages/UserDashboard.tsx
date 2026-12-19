@@ -15,7 +15,14 @@ import { listServices } from "../api/services";
 import { cancelRequest, listMyRequests, type ServiceRequest } from "../api/requests";
 import { listMyCharges } from "../api/charges";
 import type { AnnualCharge, Service } from "../types";
-import { brl, brlFromCents, calcProportionalCents, formatDate, toCents } from "../utils";
+import {
+  brl,
+  brlFromCents,
+  calcProportionalCents,
+  formatDate,
+  getRemainingCents,
+  toCents,
+} from "../utils";
 import { Metric } from "../components/Metric";
 import { StatusPill } from "../components/StatusPill";
 
@@ -77,10 +84,15 @@ export default function UserDashboard() {
   const pendingTotalCents = pendingServices.reduce((sum, { svc }) => sum + toCents(svc.chargeValue), 0);
 
   const openCharge = charges.find(
-    (c) => c.status === "pendente" || c.status === "vencido" || c.status === "aguardando_confirmacao",
+    (c) =>
+      c.status === "pendente" ||
+      c.status === "parcial" ||
+      c.status === "vencido" ||
+      c.status === "aguardando_confirmacao",
   );
   const latestCharge = charges[0] ?? null;
 
+  // QA fix #5: só marca um serviço como pago/pendente se ele realmente constar nos itens de uma cobrança
   const getServicePaymentStatus = (serviceId: number, isExempt: boolean): string => {
     if (isExempt) return "isento";
     for (const c of charges) {
@@ -88,7 +100,7 @@ export default function UserDashboard() {
         return c.status;
       }
     }
-    return latestCharge?.status ?? "a_cobrar";
+    return "a_cobrar";
   };
 
   const handleCancelPending = async (reqId: number) => {
@@ -115,7 +127,7 @@ export default function UserDashboard() {
         </div>
         {openCharge ? (
           <button className="primary-btn" onClick={() => navigate("/charges")}>
-            <QrCode size={16} /> Pagar PIX ({brlFromCents(openCharge.total_cents)})
+            <QrCode size={16} /> Pagar PIX ({brlFromCents(getRemainingCents(openCharge))})
           </button>
         ) : (
           <button className="primary-btn" onClick={() => navigate("/services")}>
@@ -167,7 +179,7 @@ export default function UserDashboard() {
         />
         <Metric
           label="Cobranças em aberto"
-          value={openCharge ? brlFromCents(openCharge.total_cents) : "R$ 0,00"}
+          value={openCharge ? brlFromCents(getRemainingCents(openCharge)) : "R$ 0,00"}
           detail={
             openCharge
               ? openCharge.status === "aguardando_confirmacao"

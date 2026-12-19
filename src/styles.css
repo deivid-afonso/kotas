@@ -348,3 +348,47 @@ a{text-decoration:none;color:inherit}.sidebar nav a{display:flex;align-items:cen
   .landing-search{min-width:0;max-width:none;width:100%}
   .landing-section{padding:48px 0}
 }
+
+/* Enterprise Admin Charges views, Partial Payments modal & pills */
+.status-pill.parcial{background:#ede9fe;color:#6d28d9}
+.dark .status-pill.parcial{background:#2e1065;color:#c4b5fd}
+.status-pill.sem_cobranca{background:#f1f5f9;color:#64748b}
+.dark .status-pill.sem_cobranca{background:#1e293b;color:#94a3b8}
+
+.enterprise-tabs-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.view-tabs{display:inline-flex;gap:6px;background:#fff;border:1px solid #e1e5ec;padding:4px;border-radius:9px;flex-wrap:wrap}
+.dark .view-tabs{background:#151c29;border-color:#273247}
+.view-tab{display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:7px;font-size:12px;font-weight:600;color:#647188;transition:all .15s}
+.dark .view-tab{color:#9ca8bc}
+.view-tab:hover{color:#172033;background:#f4f6fa}
+.dark .view-tab:hover{color:#f5f7fb;background:#1e293b}
+.view-tab.active{background:#4f46e5;color:#fff;box-shadow:0 2px 8px #4f46e533}
+
+.enterprise-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:15px;border-bottom:1px solid #eef0f4}
+.dark .enterprise-filters{border-color:#273247}
+.mini-pay-cell{font-size:11px}
+
+.expanded-detail-row td{background:#f8fafc;padding:0 !important}
+.dark .expanded-detail-row td{background:#0f1623}
+.expanded-panel{padding:14px 20px;display:flex;flex-direction:column;gap:10px}
+.expanded-item{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;border-radius:8px;background:#fff;border:1px solid #e9ecf2}
+.dark .expanded-item{background:#151c29;border-color:#273247}
+
+.payment-summary-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;background:#f7f8fb;border:1px solid #e9ecf2;border-radius:10px;padding:14px 16px;margin-bottom:12px}
+.dark .payment-summary-strip{background:#111824;border-color:#273247}
+.payment-summary-strip small{display:block;font-size:10px;color:#8993a5;margin-bottom:3px}
+.payment-summary-strip strong{font:800 16px Manrope,sans-serif}
+
+.quick-fill-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;font-size:12px;font-weight:600;color:#647188}
+.dark .quick-fill-row{color:#cbd5e1}
+.quick-fill-btns{display:flex;gap:6px;flex-wrap:wrap}
+
+.partial-pix-toggle{margin-bottom:12px}
+.partial-pix-toggle label{display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:600;color:#647188}
+.dark .partial-pix-toggle label{color:#9ca8bc}
+.partial-pix-toggle input{max-width:260px;border:1px solid #e1e5ec;border-radius:7px;padding:8px 10px;font-size:12px;background:#fff;color:#172033}
+.dark .partial-pix-toggle input{background:#111824;border-color:#334057;color:#e5e7eb}
+
+@media(max-width:720px){
+  .payment-summary-strip{grid-template-columns:repeat(2,1fr)}
+}
