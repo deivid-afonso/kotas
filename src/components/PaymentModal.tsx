@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { AlertCircle, Check, History, PlusCircle, RotateCcw, Trash2, X } from "lucide-react";
+import { AlertCircle, Check, Gift, History, PlusCircle, RotateCcw, Trash2, X } from "lucide-react";
 import { deleteChargePayment, recordChargePayment, updateChargeStatus } from "../api/charges";
 import { ApiError } from "../api/client";
 import type { AnnualCharge, PaymentMethod } from "../types";
@@ -105,6 +105,21 @@ export function PaymentModal({ charge, onClose, onUpdated }: PaymentModalProps) 
       onClose();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Erro ao devolver cobrança.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleMarkExempt = async () => {
+    if (!window.confirm(`Marcar a cobrança de ${charge.participant_name} como Isento (R$ 0)?`)) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await updateChargeStatus(charge.id, "isento");
+      onUpdated();
+      onClose();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Erro ao marcar como isento.");
     } finally {
       setSaving(false);
     }
@@ -289,6 +304,17 @@ export function PaymentModal({ charge, onClose, onUpdated }: PaymentModalProps) 
         </div>
 
         <div className="modal-footer">
+          {charge.status !== "isento" && paidCents === 0 && (
+            <button
+              type="button"
+              className="secondary-btn"
+              onClick={handleMarkExempt}
+              disabled={saving}
+              style={{ marginRight: "auto" }}
+            >
+              <Gift size={14} /> Marcar isento
+            </button>
+          )}
           <button type="button" className="secondary-btn" onClick={onClose}>
             Fechar
           </button>

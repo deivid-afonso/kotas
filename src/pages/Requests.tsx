@@ -1,13 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, Gift, Users, X } from "lucide-react";
+import { Check, CircleDollarSign, Gift, Users, X } from "lucide-react";
 import { StatusPill } from "../components/StatusPill";
 import { listAllRequests, updateRequestStatus, type ServiceRequest } from "../api/requests";
+import { generateAnnualCharges, listAllCharges, updateChargeStatus } from "../api/charges";
+import { getAppSettings } from "../api/settings";
 import { ApiError } from "../api/client";
+import type { AnnualCharge } from "../types";
+import { getRemainingCents } from "../utils";
+
+function defaultDueDateISO(): string {
+  return new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
+}
 
 export default function Requests() {
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
+  const [charges, setCharges] = useState<AnnualCharge[]>([]);
+  const [refYear, setRefYear] = useState(() => new Date().getFullYear());
   const [monthsByReq, setMonthsByReq] = useState<Record<number, number>>({});
   const [exemptByReq, setExemptByReq] = useState<Record<number, boolean>>({});
+  const [paidByReq, setPaidByReq] = useState<Record<number, boolean>>({});
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -16,10 +29,12 @@ export default function Requests() {
 
   useEffect(() => {
     let cancelled = false;
-    listAllRequests()
-      .then((rows) => {
+    Promise.all([listAllRequests(), listAllCharges(), getAppSettings()])
+      .then(([rows, ch, settings]) => {
         if (cancelled) return;
         setRequests(rows);
+        setCharges(ch);
+        setRefYear(settings.reference_year || new Date().getFullYear());
         setError(null);
       })
       .catch((e) => {
@@ -35,31 +50,85 @@ export default function Requests() {
 
   const pending = requests.filter((r) => r.status === "solicitado").length;
 
+  const findUserCharge = (userId: string) =>
+    charges.find((c) => c.user_id === userId && c.reference_year === refYear) ??
+    charges.find((c) => c.user_id === userId);
+
+  const markUserAsPaid = async (userId: string, userName?: string) => {
+    let target = findUserCharge(userId);
+    if (!target) {
+      await generateAnnualCharges(refYear, defaultDueDateISO());
+      const updatedCharges = await listAllCharges();
+      target =
+        updatedCharges.find((c) => c.user_id === userId && c.reference_year === refYear) ??
+        updatedCharges.find((c) => c.user_id === userId);
+    }
+    if (!target) {
+      throw new ApiError(400, "Não foi possível localizar a cobrança deste participante.");
+    }
+    if (getRemainingCents(target) > 0 || target.status !== "pago") {
+      await updateChargeStatus(target.id, "pago");
+    }
+    setFeedback(`Pagamento de ${userName ?? target.participant_name} (Anuidade ${target.reference_year}) marcado como Pago!`);
+  };
+
   const handleApprove = async (req: ServiceRequest) => {
     const months = monthsByReq[req.id] ?? req.months_charged ?? 12;
     const isExempt = exemptByReq[req.id] ?? req.is_exempt ?? false;
+    const markPaid = !isExempt && Boolean(paidByReq[req.id]);
+    setBusyId(req.id);
+    setError(null);
+    setFeedback(null);
     try {
       await updateRequestStatus(req.id, {
         status: "aprovado",
         months_charged: months,
         is_exempt: isExempt,
       });
+      if (markPaid) {
+        await markUserAsPaid(req.user_id, req.user_name);
+      }
       reload();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Erro ao aprovar.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleMarkPaid = async (req: ServiceRequest) => {
+    setBusyId(req.id);
+    setError(null);
+    setFeedback(null);
+    try {
+      if (req.is_exempt) {
+        await updateRequestStatus(req.id, { status: req.status, is_exempt: false });
+      }
+      await markUserAsPaid(req.user_id, req.user_name);
+      reload();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Erro ao marcar como pago.");
+    } finally {
+      setBusyId(null);
     }
   };
 
   const handleReject = async (id: number) => {
+    setBusyId(id);
+    setError(null);
     try {
       await updateRequestStatus(id, { status: "recusado" });
       reload();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Erro ao recusar.");
+    } finally {
+      setBusyId(null);
     }
   };
 
   const handleToggleExempt = async (req: ServiceRequest) => {
+    setBusyId(req.id);
+    setError(null);
     try {
       await updateRequestStatus(req.id, {
         status: req.status,
@@ -68,6 +137,8 @@ export default function Requests() {
       reload();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Erro ao atualizar isenção.");
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -78,7 +149,7 @@ export default function Requests() {
           <p className="eyebrow">PARTICIPAÇÃO</p>
           <h1>Solicitações</h1>
           <p className="muted">
-            Aprove ou recuse pedidos. Você pode definir meses proporcionais ou isenção (R$ 0) como na planilha.
+            Aprove ou recuse pedidos, marque isenção (R$ 0) ou dê baixa como pago diretamente aqui.
           </p>
         </div>
         <span className="info-chip">
@@ -88,6 +159,11 @@ export default function Requests() {
       {error && (
         <div className="login-error" role="alert" style={{ marginBottom: 16 }}>
           {error}
+        </div>
+      )}
+      {feedback && (
+        <div className="success-banner" role="status" style={{ marginBottom: 16 }}>
+          <Check size={15} /> {feedback}
         </div>
       )}
       <div className="panel table-wrap">
@@ -115,6 +191,13 @@ export default function Requests() {
               {requests.map((r) => {
                 const months = monthsByReq[r.id] ?? r.months_charged ?? 12;
                 const isExempt = exemptByReq[r.id] ?? r.is_exempt ?? false;
+                const markPaid = Boolean(paidByReq[r.id]);
+                const userCharge = findUserCharge(r.user_id);
+                const isAlreadyPaid =
+                  userCharge?.status === "pago" &&
+                  userCharge.items.some((it) => it.service_id === r.service_id);
+                const isBusy = busyId === r.id;
+
                 return (
                   <tr key={r.id}>
                     <td>
@@ -151,16 +234,32 @@ export default function Requests() {
                               </option>
                             ))}
                           </select>
-                          <label className="tiny-check">
-                            <input
-                              type="checkbox"
-                              checked={isExempt}
-                              onChange={(e) =>
-                                setExemptByReq((prev) => ({ ...prev, [r.id]: e.target.checked }))
-                              }
-                            />
-                            <span>Isento (R$ 0)</span>
-                          </label>
+                          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                            <label className="tiny-check">
+                              <input
+                                type="checkbox"
+                                checked={isExempt}
+                                onChange={(e) => {
+                                  const checked = e.target.checked;
+                                  setExemptByReq((prev) => ({ ...prev, [r.id]: checked }));
+                                  if (checked) setPaidByReq((prev) => ({ ...prev, [r.id]: false }));
+                                }}
+                              />
+                              <span>Isento (R$ 0)</span>
+                            </label>
+                            <label className="tiny-check">
+                              <input
+                                type="checkbox"
+                                checked={markPaid}
+                                onChange={(e) => {
+                                  const checked = e.target.checked;
+                                  setPaidByReq((prev) => ({ ...prev, [r.id]: checked }));
+                                  if (checked) setExemptByReq((prev) => ({ ...prev, [r.id]: false }));
+                                }}
+                              />
+                              <span>Já pago</span>
+                            </label>
+                          </div>
                         </div>
                       ) : (
                         <span className="muted">
@@ -174,28 +273,44 @@ export default function Requests() {
                     </td>
                     <td>{new Date(r.created_at).toLocaleDateString("pt-BR")}</td>
                     <td>
-                      <StatusPill status={r.status} />
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                        <StatusPill status={r.status} />
+                        {r.status === "aprovado" && !r.is_exempt && isAlreadyPaid && (
+                          <StatusPill status="pago" />
+                        )}
+                      </div>
                     </td>
                     <td>
                       {r.status === "solicitado" ? (
                         <div className="row-actions">
-                          <button className="approve" onClick={() => handleApprove(r)}>
-                            <Check size={14} /> Aprovar
+                          <button className="approve" onClick={() => handleApprove(r)} disabled={isBusy}>
+                            <Check size={14} /> {isBusy ? "..." : "Aprovar"}
                           </button>
-                          <button className="reject" onClick={() => handleReject(r.id)}>
+                          <button className="reject" onClick={() => handleReject(r.id)} disabled={isBusy}>
                             <X size={14} /> Recusar
                           </button>
                         </div>
                       ) : r.status === "aprovado" ? (
-                        <div className="row-actions">
+                        <div className="row-actions" style={{ flexWrap: "wrap" }}>
+                          {!r.is_exempt && !isAlreadyPaid && (
+                            <button
+                              className="approve"
+                              onClick={() => handleMarkPaid(r)}
+                              disabled={isBusy}
+                              title="Gerar/quitar cobrança e marcar como Pago"
+                            >
+                              <CircleDollarSign size={13} /> {isBusy ? "..." : "Marcar pago"}
+                            </button>
+                          )}
                           <button
                             className="secondary-btn tiny-btn"
                             onClick={() => handleToggleExempt(r)}
+                            disabled={isBusy}
                             title="Alternar isenção R$ 0"
                           >
                             <Gift size={13} /> {r.is_exempt ? "Remover isenção" : "Marcar isento"}
                           </button>
-                          <button className="reject" onClick={() => handleReject(r.id)}>
+                          <button className="reject" onClick={() => handleReject(r.id)} disabled={isBusy}>
                             <X size={13} /> Remover
                           </button>
                         </div>
