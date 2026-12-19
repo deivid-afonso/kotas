@@ -75,6 +75,7 @@ create table if not exists public.app_settings (
   pix_key_type text not null default 'aleatoria' check (pix_key_type in ('cpf', 'cnpj', 'email', 'telefone', 'aleatoria')),
   pix_receiver_name text not null default 'ASSINA ASSINATURAS',
   pix_receiver_city text not null default 'SAO PAULO',
+  pix_link text not null default '',
   default_safety_margin_pct numeric(5,2) not null default 44.00,
   reference_year integer not null default extract(year from now())::integer,
   updated_at timestamptz not null default now()

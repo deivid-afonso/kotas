@@ -373,6 +373,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   pix_key_type: "aleatoria",
   pix_receiver_name: "ASSINA ASSINATURAS",
   pix_receiver_city: "SAO PAULO",
+  pix_link: "",
   default_safety_margin_pct: DEFAULT_SAFETY_MARGIN_PCT,
   reference_year: new Date().getFullYear(),
 };

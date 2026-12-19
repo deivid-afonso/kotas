@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { AlertCircle, Check, Copy, QrCode, X } from "lucide-react";
+import { AlertCircle, Check, Copy, ExternalLink, QrCode, X } from "lucide-react";
 import { generatePixBrCode } from "../lib/pix";
 import type { AppSettings } from "../types";
 import { brl } from "../utils";
@@ -55,7 +55,12 @@ export function PixQrBox({ amount, txid, description, settings, compact = false 
     }
   };
 
-  if (!settings.pix_key) {
+  const safePixLink =
+    settings.pix_link && /^https?:\/\//i.test(settings.pix_link.trim())
+      ? settings.pix_link.trim()
+      : "";
+
+  if (!settings.pix_key && !safePixLink) {
     return (
       <div className="warning-note" style={{ marginBottom: 0 }}>
         <AlertCircle size={16} />
@@ -68,41 +73,58 @@ export function PixQrBox({ amount, txid, description, settings, compact = false 
 
   return (
     <div className={`pix-qr-box ${compact ? "compact" : ""}`}>
-      <div className="pix-qr-img-wrap">
-        {effectiveQrUrl ? (
-          <img src={effectiveQrUrl} alt={`QR Code PIX de ${brl(amount)}`} width={compact ? 160 : 200} height={compact ? 160 : 200} />
-        ) : (
-          <div className="pix-qr-placeholder">
-            <QrCode size={42} />
-          </div>
-        )}
-      </div>
+      {settings.pix_key && (
+        <div className="pix-qr-img-wrap">
+          {effectiveQrUrl ? (
+            <img src={effectiveQrUrl} alt={`QR Code PIX de ${brl(amount)}`} width={compact ? 160 : 200} height={compact ? 160 : 200} />
+          ) : (
+            <div className="pix-qr-placeholder">
+              <QrCode size={42} />
+            </div>
+          )}
+        </div>
+      )}
       <div className="pix-qr-info">
         <div className="pix-amount-badge">
           <small>Valor exato da anuidade (PIX)</small>
           <strong>{brl(amount)}</strong>
         </div>
-        <p className="pix-receiver">
-          Recebedor: <b>{settings.pix_receiver_name}</b> · {settings.pix_receiver_city}
-        </p>
-        <p className="pix-receiver">
-          Chave ({settings.pix_key_type}): <code>{settings.pix_key}</code>
-        </p>
-        <label className="pix-code-label">
-          PIX Copia e Cola
-          <textarea readOnly value={brCode} rows={3} onFocus={(e) => e.target.select()} />
-        </label>
-        <button type="button" className="primary-btn" onClick={handleCopy} style={{ width: "100%" }}>
-          {copied ? (
-            <>
-              <Check size={15} /> Código PIX copiado!
-            </>
-          ) : (
-            <>
-              <Copy size={15} /> Copiar código PIX
-            </>
-          )}
-        </button>
+        {settings.pix_key && (
+          <>
+            <p className="pix-receiver">
+              Recebedor: <b>{settings.pix_receiver_name}</b> · {settings.pix_receiver_city}
+            </p>
+            <p className="pix-receiver">
+              Chave ({settings.pix_key_type}): <code>{settings.pix_key}</code>
+            </p>
+            <label className="pix-code-label">
+              PIX Copia e Cola
+              <textarea readOnly value={brCode} rows={3} onFocus={(e) => e.target.select()} />
+            </label>
+            <button type="button" className="primary-btn" onClick={handleCopy} style={{ width: "100%" }}>
+              {copied ? (
+                <>
+                  <Check size={15} /> Código PIX copiado!
+                </>
+              ) : (
+                <>
+                  <Copy size={15} /> Copiar código PIX
+                </>
+              )}
+            </button>
+          </>
+        )}
+        {safePixLink && (
+          <a
+            href={safePixLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="secondary-btn"
+            style={{ width: "100%", textAlign: "center" }}
+          >
+            <ExternalLink size={15} /> Abrir link de pagamento PIX
+          </a>
+        )}
       </div>
     </div>
   );

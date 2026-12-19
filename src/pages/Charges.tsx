@@ -203,6 +203,9 @@ export default function Charges() {
     if (pixCode) {
       lines.push("", "PIX Copia e Cola (valor exato):", pixCode);
     }
+    if (settings.pix_link && /^https?:\/\//i.test(settings.pix_link.trim())) {
+      lines.push("", `Link PIX: ${settings.pix_link.trim()}`);
+    }
     const msg = lines.join("\n");
 
     const url = buildWhatsAppUrl(user?.phone, msg);

@@ -113,6 +113,7 @@ export interface AppSettings {
   pix_key_type: PixKeyType;
   pix_receiver_name: string;
   pix_receiver_city: string;
+  pix_link: string;
   default_safety_margin_pct: number;
   reference_year: number;
 }

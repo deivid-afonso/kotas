@@ -192,3 +192,7 @@ create policy "Users resubmit rejected request" on public.service_requests
     and custom_charge_cents is null
     and months_charged = 12
   );
+
+-- 8. Campo opcional de Link PIX editável em app_settings
+alter table public.app_settings
+  add column if not exists pix_link text not null default '';

@@ -206,6 +206,15 @@ export default function Pix() {
                 }
               />
             </label>
+            <label className="full">
+              Link de pagamento PIX (opcional — editável a qualquer momento)
+              <input
+                type="url"
+                placeholder="https://... (ex.: link PIX do seu banco, Nubank, PicPay ou Mercado Pago)"
+                value={settings.pix_link}
+                onChange={(e) => setSettings((prev) => ({ ...prev, pix_link: e.target.value }))}
+              />
+            </label>
           </div>
           <div style={{ marginTop: 18, display: "flex", justifyContent: "flex-end" }}>
             <button type="submit" className="primary-btn" disabled={saving}>
