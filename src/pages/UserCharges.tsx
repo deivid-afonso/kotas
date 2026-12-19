@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ChangeEvent } from "react";
-import { Check, CircleDollarSign, Clock, History, Upload, WalletCards } from "lucide-react";
+import { CalendarDays, Check, CircleDollarSign, Clock, History, Upload, WalletCards } from "lucide-react";
 import { listMyCharges, submitPaymentProof } from "../api/charges";
 import { listMyRequests, type ServiceRequest } from "../api/requests";
 import { listServices } from "../api/services";
@@ -10,6 +10,7 @@ import type { AnnualCharge, AppSettings, Service } from "../types";
 import {
   brl,
   brlFromCents,
+  buildInstallmentSchedule,
   calcProportionalCents,
   formatDate,
   getPaidCents,
@@ -158,6 +159,8 @@ export default function UserCharges() {
             const paidCents = getPaidCents(c);
             const remainingCents = getRemainingCents(c);
             const progressPct = getPaymentProgressPct(c);
+            const schedule = buildInstallmentSchedule(c);
+            const nextInstallment = schedule.find((inst) => inst.remaining_cents > 0) ?? null;
             const canPay =
               (c.status === "pendente" || c.status === "parcial" || c.status === "vencido") &&
               remainingCents > 0;
@@ -217,6 +220,31 @@ export default function UserCharges() {
                   ))}
                 </div>
 
+                {schedule.length > 0 && (
+                  <div style={{ marginTop: 14 }}>
+                    <p className="detail-section-title" style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                      <CalendarDays size={12} /> Parcelamento liberado ({schedule.length}x)
+                    </p>
+                    <div className="charge-items-list">
+                      {schedule.map((inst) => (
+                        <div className="charge-item-row" key={inst.number} style={{ alignItems: "center" }}>
+                          <div>
+                            <b>
+                              {inst.number}ª/{inst.total}ª parcela · {brlFromCents(inst.amount_cents)}
+                            </b>
+                            <small className="muted" style={{ display: "block" }}>
+                              Venc. {formatDate(inst.due_date)}
+                              {inst.status === "parcial" &&
+                                ` · Falta ${brlFromCents(inst.remaining_cents)}`}
+                            </small>
+                          </div>
+                          <StatusPill status={inst.status} />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {c.payments.length > 0 && (
                   <div style={{ marginTop: 14 }}>
                     <p className="detail-section-title" style={{ display: "flex", alignItems: "center", gap: 5 }}>
@@ -238,6 +266,43 @@ export default function UserCharges() {
 
                 {canPay && (
                   <div style={{ marginTop: 18 }}>
+                    {nextInstallment && (
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: 8,
+                          flexWrap: "wrap",
+                          marginBottom: 10,
+                        }}
+                      >
+                        <button
+                          type="button"
+                          className="secondary-btn tiny-btn"
+                          onClick={() => {
+                            setCustomPixByCharge((prev) => ({
+                              ...prev,
+                              [c.id]: (nextInstallment.remaining_cents / 100).toFixed(2),
+                            }));
+                            setNoteByCharge((prev) => ({
+                              ...prev,
+                              [c.id]: `${nextInstallment.number}ª/${nextInstallment.total}ª parcela`,
+                            }));
+                          }}
+                        >
+                          Pagar {nextInstallment.number}ª/{nextInstallment.total}ª parcela (
+                          {brlFromCents(nextInstallment.remaining_cents)})
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary-btn tiny-btn"
+                          onClick={() => {
+                            setCustomPixByCharge((prev) => ({ ...prev, [c.id]: "" }));
+                          }}
+                        >
+                          Pagar saldo restante ({brlFromCents(remainingCents)})
+                        </button>
+                      </div>
+                    )}
                     <div className="partial-pix-toggle">
                       <label>
                         <span>Quer pagar um valor parcial agora? (opcional, máx. {brlFromCents(remainingCents)})</span>

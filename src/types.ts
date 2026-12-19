@@ -90,6 +90,16 @@ export interface ChargePayment {
   created_at: string;
 }
 
+export interface InstallmentItem {
+  number: number;
+  total: number;
+  amount_cents: number;
+  paid_cents: number;
+  remaining_cents: number;
+  due_date: string;
+  status: "pago" | "parcial" | "pendente" | "vencido";
+}
+
 export interface AnnualCharge {
   id: number;
   user_id: string;
@@ -98,6 +108,7 @@ export interface AnnualCharge {
   due_date: string;
   total_cents: number;
   paid_cents: number;
+  installment_count?: number;
   status: ChargeStatus;
   pix_txid: string;
   receipt_url: string | null;

@@ -1,4 +1,4 @@
-import type { AnnualCharge } from "./types";
+import type { AnnualCharge, InstallmentItem } from "./types";
 
 export const DEFAULT_SAFETY_MARGIN_PCT = 44;
 
@@ -70,6 +70,64 @@ export function isChargeOverdue(charge: Pick<AnnualCharge, "due_date" | "status"
   if (!charge.due_date) return false;
   const today = new Date().toISOString().slice(0, 10);
   return charge.due_date < today;
+}
+
+export function addMonthsToIsoDate(isoDate: string, monthsToAdd: number): string {
+  if (!isoDate) return "";
+  const [y, m, d] = isoDate.slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return isoDate;
+  const targetMonthIndex = m - 1 + monthsToAdd;
+  const targetYear = y + Math.floor(targetMonthIndex / 12);
+  const normalizedMonth = ((targetMonthIndex % 12) + 12) % 12;
+  const lastDayOfMonth = new Date(targetYear, normalizedMonth + 1, 0).getDate();
+  const clampedDay = Math.min(d, lastDayOfMonth);
+  const mm = String(normalizedMonth + 1).padStart(2, "0");
+  const dd = String(clampedDay).padStart(2, "0");
+  return `${targetYear}-${mm}-${dd}`;
+}
+
+export function buildInstallmentSchedule(
+  charge: Pick<AnnualCharge, "total_cents" | "paid_cents" | "status" | "due_date" | "installment_count">,
+  todayIso = new Date().toISOString().slice(0, 10),
+): InstallmentItem[] {
+  const count = Math.max(1, Math.min(12, Math.round(charge.installment_count ?? 1)));
+  if (count <= 1 || charge.total_cents <= 0) return [];
+
+  const baseCents = Math.floor(charge.total_cents / count);
+  const remainder = charge.total_cents - baseCents * count;
+  let remainingPaid = getPaidCents(charge);
+
+  const items: InstallmentItem[] = [];
+  for (let i = 0; i < count; i++) {
+    const amountCents = i === count - 1 ? baseCents + remainder : baseCents;
+    const paidForThis = Math.min(amountCents, remainingPaid);
+    remainingPaid = Math.max(0, remainingPaid - paidForThis);
+    const remainingCents = Math.max(0, amountCents - paidForThis);
+    const dueDate = addMonthsToIsoDate(charge.due_date, i);
+
+    let status: InstallmentItem["status"];
+    if (remainingCents === 0 || charge.status === "pago") {
+      status = "pago";
+    } else if (paidForThis > 0) {
+      status = "parcial";
+    } else if (dueDate && dueDate < todayIso) {
+      status = "vencido";
+    } else {
+      status = "pendente";
+    }
+
+    items.push({
+      number: i + 1,
+      total: count,
+      amount_cents: amountCents,
+      paid_cents: paidForThis,
+      remaining_cents: remainingCents,
+      due_date: dueDate,
+      status,
+    });
+  }
+
+  return items;
 }
 
 export function buildWhatsAppUrl(phone: string | undefined, message: string): string | null {

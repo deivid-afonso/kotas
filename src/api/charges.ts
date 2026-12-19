@@ -53,6 +53,7 @@ function mapSupabaseCharge(row: Record<string, unknown>): AnnualCharge {
     due_date: String(row.due_date),
     total_cents: totalCents,
     paid_cents: Math.max(rawPaid, computedPaidFromLedger),
+    installment_count: Math.max(1, Math.min(12, Number(row.installment_count ?? 1))),
     status,
     pix_txid: String(row.pix_txid ?? ""),
     receipt_url: (row.receipt_url as string | null) ?? null,
@@ -76,6 +77,7 @@ function cloneDemoCharge(c: AnnualCharge): AnnualCharge {
   return {
     ...c,
     paid_cents: c.paid_cents ?? (c.status === "pago" ? c.total_cents : 0),
+    installment_count: Math.max(1, Math.min(12, c.installment_count ?? 1)),
     items: c.items.map((i) => ({ ...i })),
     payments: (c.payments ?? []).map((p) => ({ ...p })),
   };
@@ -580,6 +582,40 @@ export async function getReceiptSignedUrl(receiptUrl: string): Promise<string> {
     return data.signedUrl;
   }
   return receiptUrl;
+}
+
+/**
+ * Define o parcelamento manual (1x a 12x) para uma cobrança específica de um participante.
+ */
+export async function updateChargeInstallments(
+  chargeId: number,
+  installmentCount: number,
+): Promise<void> {
+  const clamped = Math.max(1, Math.min(12, Math.round(installmentCount)));
+
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase
+      .from("annual_charges")
+      .update({ installment_count: clamped })
+      .eq("id", chargeId);
+
+    if (error) {
+      if (error.message.includes("installment_count") || error.code === "42703") {
+        throw new ApiError(
+          400,
+          "Coluna de parcelamento ainda não criada no Supabase. Rode o script supabase/manual_installments.sql no SQL Editor.",
+        );
+      }
+      throw new ApiError(400, error.message);
+    }
+    return;
+  }
+
+  const state = loadDemoState();
+  const charge = state.charges.find((c) => c.id === chargeId);
+  if (!charge) throw new ApiError(404, "Cobrança não encontrada.");
+  charge.installment_count = clamped;
+  saveDemoState(state);
 }
 
 export async function deleteCharge(id: number): Promise<void> {

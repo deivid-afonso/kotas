@@ -1,10 +1,16 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { AlertCircle, Check, Gift, History, PlusCircle, RotateCcw, Trash2, X } from "lucide-react";
-import { deleteChargePayment, recordChargePayment, updateChargeStatus } from "../api/charges";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { AlertCircle, CalendarDays, Check, Gift, History, PlusCircle, RotateCcw, Trash2, X } from "lucide-react";
+import {
+  deleteChargePayment,
+  recordChargePayment,
+  updateChargeInstallments,
+  updateChargeStatus,
+} from "../api/charges";
 import { ApiError } from "../api/client";
 import type { AnnualCharge, PaymentMethod } from "../types";
 import {
   brlFromCents,
+  buildInstallmentSchedule,
   formatDate,
   getPaidCents,
   getPaymentProgressPct,
@@ -37,9 +43,43 @@ export function PaymentModal({ charge, onClose, onUpdated }: PaymentModalProps) 
   const [method, setMethod] = useState<PaymentMethod>("pix");
   const [paidAt, setPaidAt] = useState(() => new Date().toISOString().slice(0, 10));
   const [note, setNote] = useState("");
+  const [savedInstallments, setSavedInstallments] = useState(
+    Math.max(1, Math.min(12, charge.installment_count ?? 1)),
+  );
+  const [installmentsInput, setInstallmentsInput] = useState(
+    Math.max(1, Math.min(12, charge.installment_count ?? 1)),
+  );
+  const [savingPlan, setSavingPlan] = useState(false);
+  const [planFeedback, setPlanFeedback] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const schedule = useMemo(
+    () => buildInstallmentSchedule({ ...charge, installment_count: savedInstallments }),
+    [charge, savedInstallments],
+  );
+  const nextInstallment = schedule.find((item) => item.remaining_cents > 0) ?? null;
+
+  const handleSaveInstallments = async () => {
+    setSavingPlan(true);
+    setError(null);
+    setPlanFeedback(null);
+    try {
+      await updateChargeInstallments(charge.id, installmentsInput);
+      setSavedInstallments(installmentsInput);
+      setPlanFeedback(
+        installmentsInput === 1
+          ? "Parcelamento removido (cobrança voltou para à vista)."
+          : `Parcelamento manual salvo em ${installmentsInput}x para ${charge.participant_name}.`,
+      );
+      onUpdated();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Erro ao salvar parcelamento.");
+    } finally {
+      setSavingPlan(false);
+    }
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -178,6 +218,105 @@ export function PaymentModal({ charge, onClose, onUpdated }: PaymentModalProps) 
             <AlertCircle size={15} /> {error}
           </div>
         )}
+        {planFeedback && (
+          <div className="success-banner" role="status" style={{ marginBottom: 14 }}>
+            <Check size={14} /> {planFeedback}
+          </div>
+        )}
+
+        {charge.status !== "isento" && charge.total_cents > 0 && (
+          <div
+            style={{
+              padding: "12px 14px",
+              borderRadius: 10,
+              border: "1px solid var(--border)",
+              background: "var(--surface-2, rgba(99, 102, 241, 0.04))",
+              marginBottom: 16,
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+                flexWrap: "wrap",
+              }}
+            >
+              <div>
+                <p
+                  className="detail-section-title"
+                  style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}
+                >
+                  <CalendarDays size={13} /> Parcelamento manual (deste participante)
+                </p>
+                <small className="muted">
+                  {installmentsInput === 1
+                    ? `À vista: ${brlFromCents(charge.total_cents)}`
+                    : `${installmentsInput}x de ${brlFromCents(Math.round(charge.total_cents / installmentsInput))}`}
+                </small>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <select
+                  aria-label="Número de parcelas"
+                  value={installmentsInput}
+                  onChange={(e) => setInstallmentsInput(Number(e.target.value))}
+                  disabled={savingPlan}
+                  style={{ width: "auto", minWidth: 130 }}
+                >
+                  <option value={1}>À vista (1x)</option>
+                  {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
+                    <option key={n} value={n}>
+                      {n}x ({brlFromCents(Math.round(charge.total_cents / n))})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="secondary-btn tiny-btn"
+                  onClick={handleSaveInstallments}
+                  disabled={savingPlan || installmentsInput === savedInstallments}
+                >
+                  {savingPlan ? "Salvando..." : "Salvar"}
+                </button>
+              </div>
+            </div>
+
+            {schedule.length > 0 && (
+              <div className="charge-items-list" style={{ marginTop: 10 }}>
+                {schedule.map((inst) => (
+                  <div className="charge-item-row" key={inst.number} style={{ alignItems: "center" }}>
+                    <div>
+                      <strong style={{ fontSize: 12 }}>
+                        {inst.number}ª/{inst.total}ª parcela · {brlFromCents(inst.amount_cents)}
+                      </strong>
+                      <small className="muted" style={{ display: "block" }}>
+                        Venc. {formatDate(inst.due_date)}
+                        {inst.status === "parcial" &&
+                          ` · Pago ${brlFromCents(inst.paid_cents)} · Falta ${brlFromCents(inst.remaining_cents)}`}
+                      </small>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <StatusPill status={inst.status} />
+                      {inst.remaining_cents > 0 && remainingCents > 0 && (
+                        <button
+                          type="button"
+                          className="secondary-btn tiny-btn"
+                          onClick={() => {
+                            setAmountStr((inst.remaining_cents / 100).toFixed(2));
+                            setNote(`${inst.number}ª/${inst.total}ª parcela`);
+                          }}
+                        >
+                          Usar valor
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {charge.status === "aguardando_confirmacao" && (
           <div className="warning-note" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
@@ -201,6 +340,18 @@ export function PaymentModal({ charge, onClose, onUpdated }: PaymentModalProps) 
             <div className="quick-fill-row">
               <span>Registrar pagamento (parcial ou total):</span>
               <div className="quick-fill-btns">
+                {nextInstallment && (
+                  <button
+                    type="button"
+                    className="secondary-btn tiny-btn"
+                    onClick={() => {
+                      setAmountStr((nextInstallment.remaining_cents / 100).toFixed(2));
+                      setNote(`${nextInstallment.number}ª/${nextInstallment.total}ª parcela`);
+                    }}
+                  >
+                    {nextInstallment.number}ª/{nextInstallment.total}ª parcela ({brlFromCents(nextInstallment.remaining_cents)})
+                  </button>
+                )}
                 <button
                   type="button"
                   className="secondary-btn tiny-btn"

@@ -5,6 +5,7 @@ import {
   generateAnnualCharges,
   listAllCharges,
   recordChargePayment,
+  updateChargeInstallments,
 } from "../api/charges";
 import { resetDemoState } from "../api/demoStore";
 import { createRequest, listAllRequests, updateRequestStatus } from "../api/requests";
@@ -75,5 +76,10 @@ describe("Partial payments lifecycle", () => {
     expect(charges[0].status).toBe("parcial");
     expect(getPaidCents(charges[0])).toBe(10000);
     expect(charges[0].payments).toHaveLength(1);
+
+    // 8. Configure manual installment plan (3x) for this specific user
+    await updateChargeInstallments(charge.id, 3);
+    charges = await listAllCharges();
+    expect(charges[0].installment_count).toBe(3);
   });
 });

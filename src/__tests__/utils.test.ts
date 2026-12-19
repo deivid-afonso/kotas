@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { brl, calcAnnualShare, calcProportionalCents, formatDate } from "../utils";
+import {
+  addMonthsToIsoDate,
+  brl,
+  buildInstallmentSchedule,
+  calcAnnualShare,
+  calcProportionalCents,
+  formatDate,
+} from "../utils";
 
 describe("brl", () => {
   it("formats positive values", () => {
@@ -38,5 +45,45 @@ describe("calcProportionalCents", () => {
     expect(calcProportionalCents(12000, 12)).toBe(12000);
     expect(calcProportionalCents(12000, 9)).toBe(9000);
     expect(calcProportionalCents(12000, 6)).toBe(6000);
+  });
+});
+
+describe("buildInstallmentSchedule", () => {
+  it("splits exact cents across installments and tracks sequential payments", () => {
+    const schedule = buildInstallmentSchedule(
+      {
+        total_cents: 10000,
+        paid_cents: 4000,
+        status: "parcial",
+        due_date: "2026-01-31",
+        installment_count: 3,
+      },
+      "2026-02-15",
+    );
+
+    expect(schedule).toHaveLength(3);
+    expect(schedule.map((i) => i.amount_cents)).toEqual([3333, 3333, 3334]);
+    expect(schedule.reduce((s, i) => s + i.amount_cents, 0)).toBe(10000);
+    expect(schedule[0]).toMatchObject({ status: "pago", remaining_cents: 0, due_date: "2026-01-31" });
+    expect(schedule[1]).toMatchObject({
+      status: "parcial",
+      paid_cents: 667,
+      remaining_cents: 2666,
+      due_date: "2026-02-28",
+    });
+    expect(schedule[2]).toMatchObject({ status: "pendente", remaining_cents: 3334, due_date: "2026-03-31" });
+  });
+
+  it("returns empty list for single-payment charges", () => {
+    expect(
+      buildInstallmentSchedule({
+        total_cents: 10000,
+        paid_cents: 0,
+        status: "pendente",
+        due_date: "2026-05-10",
+        installment_count: 1,
+      }),
+    ).toEqual([]);
+    expect(addMonthsToIsoDate("2026-11-15", 2)).toBe("2027-01-15");
   });
 });

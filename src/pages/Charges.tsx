@@ -34,6 +34,7 @@ import type { AnnualCharge, AppSettings, ChargeStatus, Service } from "../types"
 import {
   brl,
   brlFromCents,
+  buildInstallmentSchedule,
   buildWhatsAppUrl,
   calcProportionalCents,
   formatDate,
@@ -180,15 +181,20 @@ export default function Charges() {
     const user = userById.get(charge.user_id);
     const serviceNames = charge.items.map((i) => i.service_name).join(", ");
     const txid = `${charge.pix_txid || `ASSINA${charge.reference_year}C${charge.id}`}P${charge.payments.length + 1}`.slice(0, 25);
+    const schedule = buildInstallmentSchedule(charge);
+    const nextInst = schedule.find((i) => i.remaining_cents > 0) ?? null;
+    const pixAmountCents = nextInst ? nextInst.remaining_cents : remaining;
     const pixCode = settings.pix_key
       ? generatePixBrCode({
           pixKey: settings.pix_key,
           keyType: settings.pix_key_type,
           receiverName: settings.pix_receiver_name,
           receiverCity: settings.pix_receiver_city,
-          amount: remaining / 100,
+          amount: pixAmountCents / 100,
           txid,
-          description: `Anuidade ${charge.reference_year}`,
+          description: nextInst
+            ? `Parcela ${nextInst.number}/${nextInst.total} ${charge.reference_year}`
+            : `Anuidade ${charge.reference_year}`,
         })
       : "";
 
@@ -198,7 +204,9 @@ export default function Charges() {
       paid > 0
         ? `• Total: ${brlFromCents(charge.total_cents)} | Já pago: ${brlFromCents(paid)} | *Saldo restante: ${brlFromCents(remaining)}*`
         : `• *Valor anual: ${brlFromCents(remaining)}*`,
-      `• Vencimento: ${formatDate(charge.due_date)}`,
+      nextInst
+        ? `• *Parcelamento (${nextInst.total}x):* Próxima parcela ${nextInst.number}ª/${nextInst.total}ª de *${brlFromCents(nextInst.remaining_cents)}* (venc. ${formatDate(nextInst.due_date)})`
+        : `• Vencimento: ${formatDate(charge.due_date)}`,
     ];
     if (pixCode) {
       lines.push("", "PIX Copia e Cola (valor exato):", pixCode);
@@ -747,6 +755,8 @@ export default function Charges() {
                   const remaining = getRemainingCents(c);
                   const pct = getPaymentProgressPct(c);
                   const overdue = isChargeOverdue(c);
+                  const schedule = buildInstallmentSchedule(c);
+                  const paidInstallments = schedule.filter((i) => i.status === "pago").length;
                   return (
                     <tr key={c.id}>
                       <td>
@@ -760,6 +770,11 @@ export default function Charges() {
                           </div>
                           <div>
                             <strong>{c.participant_name}</strong>
+                            {schedule.length > 0 && (
+                              <small style={{ color: "var(--accent, #6366f1)", fontWeight: 600 }}>
+                                Parcelado {schedule.length}x ({paidInstallments}/{schedule.length} pagas)
+                              </small>
+                            )}
                             {c.receipt_note && <small>Obs.: {c.receipt_note}</small>}
                             {c.payments.length > 0 && (
                               <small>
@@ -819,9 +834,9 @@ export default function Charges() {
                             <button
                               className="secondary-btn tiny-btn"
                               onClick={() => setSelectedPayment(c)}
-                              title="Registrar pagamento parcial ou ver histórico"
+                              title="Configurar parcelamento manual, registrar pagamento parcial ou ver histórico"
                             >
-                              <CircleDollarSign size={13} /> {remaining > 0 ? "Parcial" : "Histórico"}
+                              <CircleDollarSign size={13} /> {remaining > 0 ? "Parcelas" : "Histórico"}
                             </button>
                           )}
                           {remaining > 0 && (
