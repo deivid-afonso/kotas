@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, CircleDollarSign, Gift, Users, X } from "lucide-react";
+import { Check, CircleDollarSign, Gift, Search, Users, X } from "lucide-react";
 import { StatusPill } from "../components/StatusPill";
 import { listAllRequests, updateRequestStatus, type ServiceRequest } from "../api/requests";
 import { generateAnnualCharges, listAllCharges, recordChargePayment } from "../api/charges";
@@ -30,6 +30,10 @@ export default function Requests() {
   const [paidByReq, setPaidByReq] = useState<Record<number, boolean>>({});
   const [busyId, setBusyId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "pendentes" | "aprovados" | "pagos" | "em_aberto"
+  >("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -185,6 +189,33 @@ export default function Requests() {
     }
   };
 
+  const isReqPaid = (r: ServiceRequest) => {
+    if (r.status !== "aprovado" || r.is_exempt) return false;
+    return isServicePaidInCharge(findUserCharge(r.user_id), r.service_id, r.service_name);
+  };
+
+  const approvedCount = requests.filter((r) => r.status === "aprovado").length;
+  const paidCount = requests.filter((r) => isReqPaid(r)).length;
+  const unpaidApprovedCount = requests.filter(
+    (r) => r.status === "aprovado" && !r.is_exempt && !isReqPaid(r),
+  ).length;
+
+  const filteredRequests = requests.filter((r) => {
+    const q = query.trim().toLowerCase();
+    if (q) {
+      const match =
+        (r.user_name ?? "").toLowerCase().includes(q) ||
+        (r.user_email ?? "").toLowerCase().includes(q) ||
+        r.service_name.toLowerCase().includes(q);
+      if (!match) return false;
+    }
+    if (statusFilter === "pendentes") return r.status === "solicitado";
+    if (statusFilter === "aprovados") return r.status === "aprovado";
+    if (statusFilter === "pagos") return isReqPaid(r);
+    if (statusFilter === "em_aberto") return r.status === "aprovado" && !r.is_exempt && !isReqPaid(r);
+    return true;
+  });
+
   return (
     <>
       <div className="page-heading">
@@ -198,6 +229,49 @@ export default function Requests() {
         <span className="info-chip">
           <Users size={15} /> {pending} aguardando análise
         </span>
+      </div>
+      <div className="toolbar">
+        <div className="search">
+          <Search size={17} />
+          <input
+            placeholder="Buscar por nome, e-mail ou serviço..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Buscar solicitação"
+          />
+        </div>
+        <div className="filter-pills">
+          <button
+            className={`filter-btn ${statusFilter === "all" ? "active-filter" : ""}`}
+            onClick={() => setStatusFilter("all")}
+          >
+            Todos ({requests.length})
+          </button>
+          <button
+            className={`filter-btn ${statusFilter === "pendentes" ? "active-filter" : ""}`}
+            onClick={() => setStatusFilter("pendentes")}
+          >
+            Pendentes ({pending})
+          </button>
+          <button
+            className={`filter-btn ${statusFilter === "aprovados" ? "active-filter" : ""}`}
+            onClick={() => setStatusFilter("aprovados")}
+          >
+            Aprovados ({approvedCount})
+          </button>
+          <button
+            className={`filter-btn ${statusFilter === "pagos" ? "active-filter" : ""}`}
+            onClick={() => setStatusFilter("pagos")}
+          >
+            Pagos ({paidCount})
+          </button>
+          <button
+            className={`filter-btn ${statusFilter === "em_aberto" ? "active-filter" : ""}`}
+            onClick={() => setStatusFilter("em_aberto")}
+          >
+            Em aberto ({unpaidApprovedCount})
+          </button>
+        </div>
       </div>
       {error && (
         <div className="login-error" role="alert" style={{ marginBottom: 16 }}>
@@ -214,9 +288,11 @@ export default function Requests() {
           <p className="muted" style={{ textAlign: "center", padding: 40 }}>
             Carregando...
           </p>
-        ) : requests.length === 0 ? (
+        ) : filteredRequests.length === 0 ? (
           <p className="muted" style={{ textAlign: "center", padding: 40 }}>
-            Nenhuma solicitação recebida ainda.
+            {requests.length === 0
+              ? "Nenhuma solicitação recebida ainda."
+              : "Nenhuma solicitação encontrada para este filtro."}
           </p>
         ) : (
           <table>
@@ -231,7 +307,7 @@ export default function Requests() {
               </tr>
             </thead>
             <tbody>
-              {requests.map((r) => {
+              {filteredRequests.map((r) => {
                 const months = monthsByReq[r.id] ?? r.months_charged ?? 12;
                 const isExempt = exemptByReq[r.id] ?? r.is_exempt ?? false;
                 const markPaid = Boolean(paidByReq[r.id]);
